@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Elleson Admin · Control Center</title><link rel="stylesheet" href="/admin.css"></head>
+<body>
+<div id="app-shell" class="shell">
+  <aside class="sidebar" aria-label="Elleson navigation">
+    <a class="brand" href="/" aria-label="Elleson Admin dashboard"><span class="mark">E</span><span><strong>ELLESON</strong><small>ADMIN CONSOLE</small></span></a>
+    <div class="side-label">WORKSPACE</div>
+    <a class="nav-link active" href="/" aria-current="page"><span>▣</span> Dashboard</a>
+    <a class="nav-link" href="/fleet/"><span>▦</span> Screen Wall</a>
+    <a class="nav-link" href="/groups/"><span>▤</span> Computer Groups</a>
+    <a class="nav-link" href="/broadcast/"><span>◉</span> Universal Broadcast</a>
+    <a class="nav-link" href="/chat/"><span>✉</span> Elleson Chat</a>
+    <div class="side-label">MANAGEMENT</div>
+    <a class="nav-link" href="#deployment"><span>↓</span> Host Setup</a>
+    <a class="nav-link" href="#settings"><span>⚙</span> Connection Settings</a>
+    <div class="side-bottom"><span class="live-dot"></span><span>SIGNED IN AS ELLESON</span><small>Authorized hosts only</small></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div><span class="eyebrow">REMOTE MANAGEMENT</span><h1>Control Center</h1><p>One secure workspace for every authorized computer.</p></div><div class="top-actions"><span class="hub-chip" data-status="checking" role="status"><span class="live-dot"></span><span id="hubStatus">Checking hub…</span></span></div></header>
+    <div id="dashboard">
+      <section class="stats" aria-label="Overview"><div class="stat"><span>Enrolled PCs</span><strong id="total">0</strong><small>Registered devices</small></div><div class="stat"><span>Online now</span><strong class="green" id="online">0</strong><small>Reachable hosts</small></div><div class="stat"><span>Active views</span><strong id="viewing">0</strong><small>Open remote sessions</small></div><div class="stat"><span>Approval needed</span><strong class="amber" id="pending">0</strong><small>New requests</small></div></section>
+      <div class="workspace">
+        <section class="panel device-panel" aria-label="Connected computers"><div class="section-top"><div><h2>Connected computers</h2><p>Names provided by host users</p></div><button class="button subtle" id="refresh" type="button">↻ Refresh</button></div><div class="filter-wrap"><input id="deviceFilter" type="search" placeholder="Search by host owner…" aria-label="Search host owners"></div><div class="filter-tabs" role="group" aria-label="Device filters"><button data-filter="all" class="selected" type="button">All</button><button data-filter="online" type="button">Online</button><button data-filter="pending" type="button">Pending</button></div><div id="devices" class="devices" aria-live="polite"></div><div class="list-footer"><span id="lastUpdate">Checking devices…</span><a href="/fleet/">Open screen wall →</a></div></section>
+        <section class="panel preview-panel" aria-label="Selected host">
+          <div class="section-top"><div><div class="eyebrow">SELECTED COMPUTER</div><h2 id="selectedName">Select a host</h2><p id="selectedSubtitle">Choose a connected computer from the list</p></div><div class="host-navigation"><button id="previousHost" class="button subtle" type="button" title="Previous computer" aria-label="Previous computer">←</button><button id="nextHost" class="button subtle" type="button" title="Next computer" aria-label="Next computer">→</button><span id="selectedBadge" class="status-pill">No selection</span></div></div>
+          <div id="screenPreview" class="screen-preview"><div id="previewEmpty" class="preview-empty"><div class="monitor-symbol">▣</div><strong id="previewTitle">No computer selected</strong><span id="previewSubtitle">Choose a computer to see its live preview</span></div><img id="previewImage" alt="Live selected computer preview" hidden></div>
+          <div class="preview-bar"><span><span class="live-dot"></span><span id="previewStatus">Waiting for host</span></span><span id="previewMode">Live preview · no sample imagery</span></div>
+          <div class="quick-actions"><button id="connectSelected" class="button primary" type="button" disabled>▣ Open remote desktop</button><button id="openChat" class="button secondary" type="button">✉ Group chat</button><button id="openBroadcast" class="button secondary" type="button">◉ Broadcast</button></div>
+          <div class="detail-grid"><div><span>Connection</span><strong id="detailConnection">—</strong></div><div><span>Last heartbeat</span><strong id="detailHeartbeat">—</strong></div><div><span>Screen capture</span><strong id="detailCapture">—</strong></div><div><span>Audio / clipboard</span><strong id="detailSharing">—</strong></div></div>
+          <div class="approval-row" id="approvalRow" hidden><p>Approve this host before you can open its desktop.</p><button id="approveSelected" class="button primary" type="button">Approve computer</button></div>
+          <details class="diagnostics"><summary>Advanced diagnostics &amp; access</summary><div id="diagnosticsText" class="diag-lines"></div><button class="button danger" id="removeSelected" type="button">Remove this computer</button></details>
+        </section>
+      </div>
+      <section class="shortcuts"><a href="/fleet/"><span>▦</span><strong>Multi-PC screen wall</strong><small>Preview &amp; switch between hosts</small></a><a href="/broadcast/"><span>◉</span><strong>Universal broadcast</strong><small>Messages · Screen · Draw · Audio</small></a><a href="/chat/"><span>✉</span><strong>Group chat</strong><small>Talk with approved host users</small></a><a href="/groups/"><span>▤</span><strong>Computer groups</strong><small>Manage locations &amp; teams</small></a></section>
+      <section class="setup-grid" id="deployment"><div class="panel config-panel"><div class="eyebrow">HOST DEPLOYMENT</div><h2>One-click host setup</h2><p>Generate a private, preconfigured Windows host package. Host users enter only their name; you approve their computer here.</p><div class="config-actions"><button class="button primary" id="downloadHost">↓ Download host setup</button><button class="button subtle" id="disablePackages" type="button">Revoke unused packages</button></div><p id="hostMessage" role="status" class="small"></p></div>
+      <div class="panel config-panel" id="settings"><div class="eyebrow">CLOUD CONNECTION</div><h2>Permanent hub address</h2><p>Uses your configured Cloudflare Tunnel; the hub must remain running. Connect from other networks securely.</p><form id="urlForm"><label for="publicUrl">Public HTTPS URL</label><div class="inline-form"><input id="publicUrl" type="url" placeholder="https://elleson.teamtrader.co.za"><button class="button secondary" type="submit">Save</button></div></form><p id="urlMessage" role="status" class="small"></p></div></section>
+      <p class="footnote">Local admin controls are limited to your Windows session; host approval is still required. Host permissions control clipboard, audio and broadcasts.</p>
+    </div>
+  </main>
+</div>
+<script src="/admin.js"></script></body></html>

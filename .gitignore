@@ -1,0 +1,15 @@
+/dist/
+/build/
+/.runtime/
+/.venv/
+__pycache__/
+*.pyc
+*.spec
+*.log
+*.zip
+agent-deploy.json
+host-agent.json
+registry.json
+chat-history.json
+quick-guide-seen.json
+pending-name.json

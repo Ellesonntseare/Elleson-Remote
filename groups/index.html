@@ -1,0 +1,6 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Elleson Admin — Computer Groups</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="/shared-shell.css"></head><body>
+<header><div class="logo"><span class="mark">E</span><div><strong>Elleson Admin</strong><small>Computer groups</small></div></div><a href="/">← Admin dashboard</a></header>
+<main><h1>Organize computers</h1><p>Create groups to quickly open a screen wall for your school, office or branch PCs. Groups are saved on your protected admin hub; host users do not need to configure anything.</p>
+<section class="panel"><h2>Create or update group</h2><form id="form"><label>Group name<input id="name" maxlength="50" placeholder="e.g. Computer Lab" required></label><h3>Select hosts</h3><div id="devices" class="devices"></div><div class="actions"><button id="save" type="submit">Save group</button><button type="button" id="cancel">Clear selection</button></div></form></section>
+<h2>Saved groups</h2><div id="groups" class="groups"></div><p id="status" role="status">Loading…</p>
+</main><script src="app.js"></script><script src="/shared-shell.js"></script></body></html>

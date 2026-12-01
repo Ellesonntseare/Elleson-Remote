@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Elleson Chat</title><link rel="stylesheet" href="/chat/style.css"></head>
+<body>
+<div class="shell">
+  <nav class="sidebar" aria-label="Navigation">
+    <div class="brand"><span class="emblem">E</span><div><strong>ELLESON</strong><small>ADMIN CONSOLE</small></div></div>
+    <a href="/">⌂ &nbsp; Dashboard</a>
+    <a href="/fleet/">▦ &nbsp; Screen Wall</a>
+    <a href="/groups/">▤ &nbsp; Computer Groups</a>
+    <a href="/broadcast/">◉ &nbsp; Broadcast</a>
+    <a class="selected" aria-current="page" href="/chat/">▣ &nbsp; Elleson Chat</a>
+    <div class="footer"><span class="dot"></span> Chatting as Elleson</div>
+  </nav>
+  <main>
+    <header><div><span class="eyebrow">MESSAGES</span><h1>Elleson Chat</h1><p>Choose a person or chat with everyone.</p></div><span id="status" class="status">Connecting…</span></header>
+    <div class="chat-layout"><section class="chat-contacts" aria-label="Conversations"><h2>Conversations</h2><button type="button" class="contact selected" id="everyone">◎ Everyone</button><div class="contact-header">HOST USERS</div><div id="contacts"></div></section><section class="chatbox">
+      <div class="room"><div><strong id="roomName">Everyone</strong></div><div class="people" id="people">Connecting…</div></div>
+      <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions" aria-label="Messages"><div class="empty">No messages yet. Send the first message to your connected users.</div></div>
+      <form id="form" class="composer"><label for="text" id="composerLabel">Message to Everyone</label><div class="write"><textarea id="text" maxlength="600" placeholder="Type your message here…" rows="2" required autocomplete="off"></textarea><button id="send" type="submit">Send message</button></div><div class="smallrow"><span>Press Enter to send · Shift+Enter for a new line</span><span id="counter">0/600</span></div><div id="error" class="error" role="status"></div></form>
+    </section></div>
+    <p class="privacy">Messages use your private Elleson Hub. Only authorized devices can participate.</p>
+  </main>
+</div>
+<script src="/chat/app.js"></script>
+</body>
+</html>

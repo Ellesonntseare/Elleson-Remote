@@ -1,0 +1,24 @@
+ELLESON REMOTE — PERMANENT USB INSTALLER (v0.4.2)
+
+ADMIN / BUILD PC ONLY:
+1. Run Elleson Admin desktop app. It already knows https://elleson.teamtrader.co.za.
+2. Select Download Host Setup. Extract this PRIVATE bundle on an authorized build PC.
+3. Install Inno Setup 6 from its official site if needed.
+4. Run Build-Host-Installer.bat. It builds the host EXE and installer.
+5. Copy dist\Elleson-Host-Setup.exe onto your USB flash drive.
+6. Keep the deployment source bundle PRIVATE because it contains an enrollment key.
+
+HOST PC:
+1. Double-click Elleson-Host-Setup.exe from USB and approve installation.
+2. 'Start with Windows' is preselected in setup; the user may uncheck it.
+3. Enter your name and read the quick guide. No password, no PIN, no URL entry.
+4. The computer appears as Pending in Elleson Admin until the admin approves it.
+5. The host reconnects after temporary network loss. The tray lets the user disable
+   'Start with Windows', stop sharing/exit, or uninstall from Windows Settings.
+6. Remove the USB; the installation is stored on the PC.
+
+Enrollment keys expire after 14 days or 50 uses; rebuild a fresh installer when needed.
+Remote access always requires administrator approval and host permissions.
+
+IMPORTANT: Autostart works after a user signs in. The PC must be powered on,
+awake and connected. This is NOT a pre-login Windows service.

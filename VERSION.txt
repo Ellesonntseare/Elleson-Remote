@@ -1,0 +1,1 @@
+Elleson Remote v0.4.2 — Windows Admin desktop, USB host installer, chat/user switching, opt-in Windows sign-in startup

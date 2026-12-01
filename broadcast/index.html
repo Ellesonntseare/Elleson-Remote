@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Elleson Admin — Universal Broadcast</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="/shared-shell.css"></head>
+<body><header><div class="logo"><span class="mark">E</span><div><strong>Elleson Admin</strong><small>Universal Broadcast</small></div></div><a href="/">← Back to dashboard</a></header>
+<main>
+ <div class="eyebrow">ELLESON TO SELECTED COMPUTERS</div>
+ <h1>Universal Broadcast</h1>
+ <p class="lead">Send the same message, clipboard text, drawing, or admin screen to selected computers. Use a computer group or choose individual hosts. Delivery is sent through the secure hub; a shared LAN is not required.</p>
+ <div class="workspace">
+  <aside class="panel recipients">
+   <div class="panel-head"><div><h2>Receiving computers</h2><span class="subtext" id="recipient-count">0 selected</span></div><button class="quiet" id="refresh">↻ Refresh</button></div>
+   <div class="group-row"><label for="group">Computer group</label><select id="group"><option value="">Select a group…</option></select><button class="quiet" id="selectall">Select all ready</button><button class="quiet" id="selectnone">Clear</button></div>
+   <div id="picker" class="picker" aria-label="Select receiving computers"></div>
+   <p class="hint">Hosts must be online, admin-approved, and have enabled the selected broadcast type in their tray menu. Devices on separate networks work through the hub.</p>
+  </aside>
+  <section class="panel tools">
+   <div class="tabs" role="tablist" aria-label="Broadcast type">
+    <button class="tab active" id="tab-message" data-mode="message" role="tab" aria-selected="true">✉ Message</button>
+    <button class="tab" id="tab-screen" data-mode="screen" role="tab" aria-selected="false">▣ Screen</button>
+    <button class="tab" id="tab-clipboard" data-mode="clipboard" role="tab" aria-selected="false">▤ Clipboard</button>
+    <button class="tab" id="tab-drawing" data-mode="drawing" role="tab" aria-selected="false">✎ Draw</button>
+    <button class="tab" id="tab-voice" data-mode="voice" role="tab" aria-selected="false">◉ Voice</button>
+   </div>
+   <section class="mode-panel" id="mode-message"><h2>Universal text message</h2><p>Write once. A readable message window appears on every selected host, where the user can dismiss it.</p>
+    <label for="message">Message</label><textarea id="message" maxlength="1200" rows="6" placeholder="Type a message for the selected computers…"></textarea><div class="send-row"><span class="subtext" id="message-length">0 / 1200 characters</span><button class="primary" id="send-message">Send message to selected PCs</button></div>
+   </section>
+   <section class="mode-panel" id="mode-screen" hidden><h2>Broadcast your screen</h2><p>Show a monitor, application window, or browser tab from this admin computer. The browser will ask which screen to share.</p>
+    <div class="actions"><button class="primary" id="start">Start screen broadcast</button><button id="pause" disabled>Pause broadcast</button><button id="fullscreen" disabled>Fullscreen preview</button><button id="stop" disabled>Stop</button></div>
+    <div class="visual"><video id="preview" autoplay muted playsinline></video><div id="placeholder">No screen selected</div></div><p class="hint">The screen stream uses reduced JPEG frames via the secure hub. Hosts can close the presentation window or disable screen broadcasts.</p>
+   </section>
+   <section class="mode-panel" id="mode-clipboard" hidden><h2>Send to multiple clipboards</h2><p>Place the same text into each selected host's clipboard. This <strong>does not read</strong> a host's clipboard or automatically monitor it.</p>
+    <label for="cliptext">Clipboard text</label><textarea id="cliptext" maxlength="16384" rows="6" placeholder="Text to copy onto the selected computers…"></textarea><div class="send-row"><span class="subtext" id="clip-length">0 / 16384 characters</span><button class="primary" id="send-clipboard">Send to host clipboards</button></div>
+   </section>
+   <section class="mode-panel" id="mode-drawing" hidden><h2>Broadcast drawings</h2><p>Draw in this area to send a fading annotation to selected host screens. Hosts must allow broadcast drawings.</p>
+    <div class="drawing-options"><label>Pen <input id="ink-color" type="color" value="#4fffb3" aria-label="Drawing color"></label><label>Fade <select id="ink-fade"><option value="1000">1 second</option><option value="2000" selected>2 seconds</option><option value="4000">4 seconds</option></select></label><button class="quiet" id="clear-drawing">Clear drawings</button></div>
+    <canvas id="inkboard" width="1000" height="350" aria-label="Broadcast drawing area"></canvas><p class="hint">Each completed stroke is sent to the chosen computers. The ink fades automatically on each host.</p>
+   </section>
+   <section class="mode-panel" id="mode-voice" hidden><h2>Broadcast a voice announcement</h2><p>Record a short message with your admin device's microphone, then play it once on the selected hosts. This is a clip, not live remote audio. Recipients must enable <strong>Allow voice broadcasts from Elleson</strong>.</p>
+    <div class="actions"><button class="primary" id="record">Start recording (max 8 seconds)</button><button id="stop-record" disabled>Stop recording</button><button id="send-voice" disabled>Send recorded voice</button></div>
+    <audio id="recording-preview" controls hidden></audio><p class="hint" id="voice-length">No voice clip recorded. Your browser will request microphone access only when you click Record.</p>
+   </section>
+   <div id="status" role="status" aria-live="polite">Choose a broadcast type and select your hosts.</div>
+  </section>
+ </div>
+ <p class="footer-note">Host permissions are off by default. Messages, clipboard text, and drawing are separate from screen sharing. Voice clips use the admin microphone only after you click Record and grant browser permission. There is no continuous microphone or host microphone capture.</p>
+</main><script src="app.js"></script><script src="/shared-shell.js"></script></body></html>
