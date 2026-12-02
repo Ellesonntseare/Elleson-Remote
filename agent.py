@@ -1,6 +1,7 @@
 """Elleson Host Agent: visible, explicitly consented outbound connection to Admin Hub."""
 import argparse
 from pathlib import Path
+from http.client import HTTPException
 import json
 import logging
 import queue
@@ -43,7 +44,15 @@ class NoRedirect(HTTPRedirectHandler):
         raise RuntimeError('Unexpected redirect - check the admin hub URL')
 
 
-OPENER = build_opener(NoRedirect())
+if sys.platform == 'win32':
+    import ssl
+    import truststore
+    from urllib.request import HTTPSHandler
+
+    windows_tls = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    OPENER = build_opener(NoRedirect(), HTTPSHandler(context=windows_tls))
+else:
+    OPENER = build_opener(NoRedirect())
 
 
 def validate_server(url):
@@ -406,13 +415,14 @@ class Agent:
                             self.audio_error='Audio upload: '+type(exc).__name__
                 self.stop.wait(.12 if reply.get('watching') else .7)
             except HTTPError as exc:
+                exc.close()
                 if exc.code==401:
                     logging.warning('Device revoked by admin; stop connecting')
                     self.last_error='Device revoked / invalid key'
                     self.stop.set()
                     break
                 self.handle_offline('Hub HTTP error '+str(exc.code))
-            except (URLError,TimeoutError,OSError,RuntimeError,ValueError) as exc:
+            except (HTTPException,URLError,TimeoutError,OSError,RuntimeError,ValueError) as exc:
                 self.handle_offline(type(exc).__name__)
     def handle_offline(self,reason):
         self.watching=False

@@ -64,8 +64,10 @@ class ChatHotkey:
 
 
 class HostChatUI:
-    def __init__(self, get_agent):
+    def __init__(self, get_agent, session_status=None, stop_sharing=None):
         self.get_agent = get_agent
+        self.session_status = session_status
+        self.stop_sharing = stop_sharing
         self.queue = queue.Queue(maxsize=200)
         self.thread = None
         self.stopped = threading.Event()
@@ -110,6 +112,23 @@ class HostChatUI:
         entry = None
         notice = None
         target = tk.StringVar(value='Elleson')
+        current_room = 'Elleson'
+        drafts = {}
+        room_buttons = {}
+
+        def switch_room(next_room):
+            nonlocal current_room
+            if next_room != current_room:
+                drafts[current_room] = entry.get('1.0','end-1c')
+                current_room = next_room
+                target.set(next_room)
+                entry.delete('1.0','end')
+                entry.insert('1.0',drafts.pop(next_room,''))
+            render()
+
+        def private_chat():
+            show()
+            switch_room('Elleson')
 
         def relevant(item):
             to = item.get('to', 'all')
@@ -120,13 +139,19 @@ class HostChatUI:
 
         def render():
             if view is None: return
+            for room, button in room_buttons.items():
+                selected = room == target.get()
+                button.configure(bg='#d2f1ea' if selected else '#20394b',
+                                 fg='#104d46' if selected else '#e7f1f4')
             view.config(state='normal')
             view.delete('1.0', 'end')
             for item in [m for m in history if relevant(m)][-100:]:
                 sender = 'Elleson' if item.get('role') == 'admin' else item.get('sender', 'Unknown')
                 stamp = time.strftime('%H:%M', time.localtime(item.get('time', 0)))
-                view.insert('end', f'{sender}  ·  {stamp}\n', 'author')
-                view.insert('end', str(item.get('text', '')) + '\n\n')
+                outgoing = item.get('sender_id') == getattr(self.get_agent(), 'config', {}).get('id')
+                side = 'out' if outgoing else 'in'
+                view.insert('end', f'{sender}  ·  {stamp}\n', side + '_author')
+                view.insert('end', str(item.get('text', '')) + '\n', side + '_body')
             view.config(state='disabled')
             view.see('end')
 
@@ -154,42 +179,57 @@ class HostChatUI:
             if window is None:
                 window = tk.Toplevel(root)
                 window.title('Elleson Chat')
-                window.geometry('480x480')
-                window.minsize(350, 320)
-                window.configure(bg='#0c1723')
+                window.geometry('490x500')
+                window.minsize(350, 350)
+                window.configure(bg='#f6f9fa')
                 window.protocol('WM_DELETE_WINDOW', dismiss)
-                tk.Label(window, text='Elleson Chat', font=('Segoe UI', 16, 'bold'),
-                         fg='#effcf7', bg='#0c1723').pack(anchor='w', padx=18, pady=(15, 2))
-                roomrow = tk.Frame(window, bg='#0c1723')
-                roomrow.pack(fill='x', padx=18, pady=(0, 12))
-                tk.Label(roomrow, text='Chat with', font=('Segoe UI', 9),
-                         fg='#85a99d', bg='#0c1723').pack(side='left')
-                selector = tk.OptionMenu(roomrow, target, 'Elleson', 'Everyone', command=lambda _: render())
-                selector.config(bg='#1b3546', fg='#effcf7', activebackground='#285c57',
-                                highlightthickness=0, borderwidth=0, padx=12)
-                selector['menu'].config(bg='#1b3546', fg='#effcf7')
-                selector.pack(side='left', padx=12)
-                frame = tk.Frame(window, bg='#0c1723')
-                view = tk.Text(frame, wrap='word', bg='#122537', fg='#effcf7',
-                               borderwidth=0, font=('Segoe UI', 10), padx=12, pady=10)
+
+                header = tk.Frame(window, bg='#172d40', padx=20, pady=16)
+                header.pack(fill='x')
+                tk.Label(header, text='Elleson Chat', bg='#172d40', fg='white',
+                         font=('Segoe UI', 18, 'bold')).pack(anchor='w')
+                rooms = tk.Frame(header, bg='#172d40')
+                rooms.pack(anchor='w', pady=(10, 0))
+                for room in ('Elleson', 'Everyone'):
+                    button = tk.Button(rooms, text=room, command=lambda r=room: switch_room(r),
+                                       relief='flat', borderwidth=0, padx=14, pady=4, cursor='hand2',
+                                       activebackground='#c0e6de', activeforeground='#104d46',
+                                       font=('Segoe UI', 10, 'bold'))
+                    button.pack(side='left', padx=(0, 6))
+                    room_buttons[room] = button
+
+                composer = tk.Frame(window, bg='#f6f9fa', padx=16, pady=12)
+                composer.pack(side='bottom', fill='x')
+                controls = tk.Frame(composer, bg='#f6f9fa')
+                controls.pack(side='bottom', fill='x', pady=(7, 0))
+                tk.Button(controls, text='Send', command=send, bg='#13695f', fg='white',
+                          relief='flat', activebackground='#10574f', activeforeground='white',
+                          cursor='hand2', padx=18, pady=4, font=('Segoe UI', 10, 'bold')).pack(side='right')
+                notice = tk.Label(controls, text='Enter to send • Shift+Enter for new line',
+                                  bg='#f6f9fa', fg='#465e6c', font=('Segoe UI', 9),
+                                  anchor='w', justify='left', wraplength=230)
+                notice.pack(side='left', fill='x', expand=True)
+                entry = tk.Text(composer, height=2, wrap='word', bg='white', fg='#162e3b',
+                                font=('Segoe UI', 11), relief='flat', highlightthickness=1,
+                                highlightbackground='#adbfc6', highlightcolor='#13776a', padx=10, pady=7)
+                entry.pack(fill='x')
+                entry.bind('<Control-Return>', send)
+                entry.bind('<Return>', lambda event: None if event.state & 0x0001 else send(event))
+
+                frame = tk.Frame(window, bg='white')
+                frame.pack(fill='both', expand=True)
+                view = tk.Text(frame, wrap='word', bg='white', fg='#162e3b', relief='flat',
+                               font=('Segoe UI', 11), padx=20, pady=9)
                 scrollbar = tk.Scrollbar(frame, command=view.yview)
                 view.config(yscrollcommand=scrollbar.set)
                 scrollbar.pack(side='right', fill='y')
                 view.pack(side='left', fill='both', expand=True)
-                view.tag_config('author', foreground='#70ebba', font=('Segoe UI', 10, 'bold'))
-                entry = tk.Text(window, height=3, wrap='word', bg='#f8fafc', fg='#15253b',
-                                font=('Segoe UI', 10), padx=8, pady=6)
-                entry.bind('<Control-Return>', send)
-                entry.bind('<Return>', lambda event: None if event.state & 0x0001 else send(event))
-                controls = tk.Frame(window, bg='#0c1723')
-                controls.pack(side='bottom', fill='x', padx=16, pady=(0, 10))
-                entry.pack(side='bottom', fill='x', padx=16, pady=(12, 6))
-                frame.pack(fill='both', expand=True, padx=16)
-                tk.Button(controls, text='Send', command=send, bg='#3fe2aa', fg='#06251d',
-                          padx=17, font=('Segoe UI', 10, 'bold')).pack(side='right')
-                notice = tk.Label(controls, text='Enter to send • Shift+Enter for new line',
-                                  bg='#0c1723', fg='#86aaa3', font=('Segoe UI', 9))
-                notice.pack(side='left')
+                for side, align in (('in', 'left'), ('out', 'right')):
+                    margins = dict(lmargin1=44, lmargin2=44) if side == 'out' else dict(rmargin=44)
+                    view.tag_config(side + '_author', justify=align, spacing1=10, spacing3=2,
+                                    foreground='#17695f' if side == 'out' else '#415e70',
+                                    font=('Segoe UI', 9, 'bold'), **margins)
+                    view.tag_config(side + '_body', justify=align, spacing3=8, **margins)
                 render()
             window.deiconify()
             window.lift()
@@ -232,6 +272,30 @@ class HostChatUI:
                     first_batch = False
             root.after(120, tick)
 
+        if self.session_status is not None and self.stop_sharing is not None:
+            root.title('Elleson Remote')
+            root.resizable(False, False)
+            panel = tk.Frame(root, bg='#101e2d', padx=8, pady=4)
+            panel.pack()
+            tk.Label(panel, text='Screen sharing', bg='#101e2d', fg='white').pack(side='left')
+            tk.Button(panel, text='Stop', command=self.stop_sharing).pack(side='left', padx=(8,0))
+            root.protocol('WM_DELETE_WINDOW', self.stop_sharing)
+            visible = False
+
+            def update_status():
+                nonlocal visible
+                agent = self.get_agent()
+                active = bool(agent and agent.approved and agent.watching and not agent.stop.is_set())
+                if active != visible:
+                    visible = active
+                    if active:
+                        root.deiconify()
+                    else:
+                        root.withdraw()
+                if not self.stopped.is_set():
+                    root.after(500, update_status)
+
+            update_status()
         root.after(100, tick)
         try: root.mainloop()
         finally: self.stopped.set()

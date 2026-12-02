@@ -3,3 +3,4 @@ Pillow>=11.0,<13
 pystray==0.19.5
 SoundCard==0.4.6
 numpy>=1.26,<3
+truststore>=0.10.4,<0.11; sys_platform == "win32"

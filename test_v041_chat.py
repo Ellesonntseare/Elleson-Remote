@@ -111,7 +111,7 @@ class ChatUnitTests(unittest.TestCase):
         self.assertIsInstance(HOTKEY_ID,int)
         gui=(ROOT/'host_gui.py').read_text()
         self.assertIn('What is your name?',gui)
-        self.assertIn('With Elleson selected, your message is private.',gui)
+        self.assertIn('To ask a question or open group chat, press Ctrl + M.',gui)
         self.assertIn('quick_guide_dialog()',gui)
         self.assertIn('Open chat (Ctrl+M)',gui)
         build=(ROOT/'Build-Host-EXE.ps1').read_text()
