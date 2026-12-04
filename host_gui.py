@@ -33,6 +33,7 @@ def show_quick_guide(parent):
     tk.Label(parent, text='Quick guide', font=('Segoe UI', 14, 'bold'),
              bg='#f8fafc', fg='#17253a').pack(anchor='w', pady=(0, 9))
     for line in ('A message, temporary drawing, or shared screen may appear.',
+                 'The tray menu lets you change sharing permissions or stop sharing and exit.',
                  'Temporary drawings can disappear automatically.',
                  'To ask a question or open group chat, press Ctrl + M.',
                  'Your message will be sent to admin.'):
@@ -156,12 +157,12 @@ class TrayHost:
         self.worker = None
         self.icon = None
         self.status = ''
-        self.clipboard_pref = False
-        self.audio_pref = False
-        self.broadcast_pref = False
-        self.message_pref = False
-        self.voice_pref = False
-        self.annotation_pref = False
+        self.clipboard_pref = True
+        self.audio_pref = True
+        self.broadcast_pref = True
+        self.message_pref = True
+        self.voice_pref = True
+        self.annotation_pref = True
         self.chat = None
         self.chat_hotkey = None
 
@@ -271,12 +272,7 @@ class TrayHost:
     def run(self):
         from pystray import Icon, Menu, MenuItem
         from host_chat import HostChatUI, ChatHotkey
-        def session_status():
-            agent = self.agent
-            ready = bool(agent and agent.approved and not agent.stop.is_set()
-                         and agent.last_logged_state not in (None, 'offline'))
-            return current_status(agent, self.error), ready
-        self.chat = HostChatUI(lambda: self.agent, session_status, lambda: self.stop(self.icon))
+        self.chat = HostChatUI(lambda: self.agent)
         self.chat_hotkey = ChatHotkey(self.chat.open)
         self.worker = threading.Thread(target=self.worker_main, name='EllesonAgent', daemon=True)
 

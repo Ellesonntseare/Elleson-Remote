@@ -56,6 +56,14 @@ class ServerIsolationTests(unittest.TestCase):
         self.assertEqual(self.query(self.admin, '/api/agent/chat')[0], 404)
         self.assertEqual(self.query(self.admin, '/api/login', 'POST', {'password': 'anything'})[0], 404)
 
+    def test_public_route_identifies_the_same_running_hub(self):
+        code, probe = self.query(self.public, '/api/agent/reachability')
+        self.assertEqual(code, 200)
+        status, dashboard = self.query(self.admin, '/api/devices')
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(probe), {'instance':json.loads(dashboard)['instance']})
+        self.assertEqual(self.query(self.admin, '/api/agent/reachability')[0], 404)
+
 
 if __name__ == '__main__':
     unittest.main()

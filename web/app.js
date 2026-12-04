@@ -5,23 +5,61 @@ let connected=false, drawing=false, controlling=false, ctrl=false, active=null, 
 let lastFrameSeq=-1, lastMoveSent=0, controlHeld=null;
 let generation=0, controller=null, imageURL=null;
 function status(message){$('state').textContent=message;}
-function resize(){const r=canvas.getBoundingClientRect();const d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.height*d);ctx.setTransform(d,0,0,d,0,0);}
+let paintFrame=null,fadeTimer=null;
+function requestInkPaint(){
+  if(fadeTimer!==null){clearTimeout(fadeTimer);fadeTimer=null;}
+  if(paintFrame===null)paintFrame=requestAnimationFrame(render);
+}
+function resize(){const r=canvas.getBoundingClientRect();const d=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.height*d);ctx.setTransform(d,0,0,d,0,0);if(strokes.length)requestInkPaint();}
 new ResizeObserver(resize).observe($('stage'));
 function mode(){canvas.classList.toggle('drawing',drawing||ctrl);canvas.classList.toggle('controlling',controlling&&!drawing&&!ctrl);$('pen').setAttribute('aria-pressed',String(drawing));$('control').setAttribute('aria-pressed',String(controlling));$('hint').textContent=drawing?'Draw mode on · Swipe to draw':controlling?'Control mode on · Click or drag to operate remote desktop · Focus screen to type':'Computer: hold Ctrl and move to draw · Phone: tap Draw, then swipe';}
-function finish(){if(active){active.ended=performance.now();active=null;}if(pointer!==null){try{canvas.releasePointerCapture(pointer);}catch{}pointer=null;}}
+function finish(){if(active){active.ended=performance.now();active=null;requestInkPaint();}if(pointer!==null){try{canvas.releasePointerCapture(pointer);}catch{}pointer=null;}}
 function point(e){const r=canvas.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};}
-function begin(e){finish();active={points:[point(e)],color:$('color').value,delay:Number($('fade').value),ended:null};strokes.push(active);if(strokes.length>200)strokes.shift();}
+function begin(e){finish();active={points:[point(e)],color:$('color').value,delay:Number($('fade').value),ended:null};strokes.push(active);if(strokes.length>200)strokes.shift();requestInkPaint();}
 canvas.addEventListener('pointerdown',e=>{if(!connected||!(drawing||e.ctrlKey)||(e.pointerType==='mouse'&&e.button!==0))return;e.preventDefault();begin(e);pointer=e.pointerId;canvas.setPointerCapture(pointer);});
-canvas.addEventListener('pointermove',e=>{if(!connected||!(drawing||e.ctrlKey)){finish();return;}if(e.pointerType!=='mouse'&&e.pointerId!==pointer)return;if(!active){if(e.pointerType!=='mouse'||(!e.ctrlKey&&e.buttons!==1))return;e.preventDefault();begin(e);return;}if(pointer!==null&&pointer!==e.pointerId)return;e.preventDefault();for(const sample of e.getCoalescedEvents?.()||[e]){if(active.points.length<20000)active.points.push(point(sample));}});
+canvas.addEventListener('pointermove',e=>{if(!connected||!(drawing||e.ctrlKey)){finish();return;}if(e.pointerType!=='mouse'&&e.pointerId!==pointer)return;if(!active){if(e.pointerType!=='mouse'||(!e.ctrlKey&&e.buttons!==1))return;e.preventDefault();begin(e);return;}if(pointer!==null&&pointer!==e.pointerId)return;e.preventDefault();const samples=e.getCoalescedEvents?.();for(const sample of samples?.length?samples:[e]){if(active.points.length<20000)active.points.push(point(sample));}requestInkPaint();});
 canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);canvas.addEventListener('lostpointercapture',finish);canvas.addEventListener('pointerleave',()=>{if(pointer===null)finish();});
 window.addEventListener('keydown',e=>{if(e.key==='Control'&&connected&&!controlling){ctrl=true;mode();}if(e.key==='Escape'){finish();drawing=false;controlling=false;mode();}});
 window.addEventListener('keyup',e=>{if(e.key==='Control'){ctrl=false;finish();mode();}});
 window.addEventListener('blur',()=>{ctrl=false;finish();mode();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){ctrl=false;finish();mode();}});
-$('pen').onclick=()=>{finish();drawing=!drawing;if(drawing)controlling=false;mode();};$('control').onclick=()=>{finish();controlling=!controlling;if(controlling)drawing=false;mode();if(controlling)$('stage').focus();};$('clear').onclick=()=>{finish();strokes=[];};
-function render(now){ctx.clearRect(0,0,canvas.width,canvas.height);const r=canvas.getBoundingClientRect();strokes=strokes.filter(s=>s.ended===null||now-s.ended<s.delay+600);for(const s of strokes){ctx.globalAlpha=s.ended===null?1:Math.max(0,1-Math.max(0,now-s.ended-s.delay)/600);ctx.strokeStyle=s.color;ctx.fillStyle=s.color;ctx.lineWidth=3.5;ctx.lineCap='round';ctx.lineJoin='round';const p=s.points;if(p.length===1){ctx.beginPath();ctx.arc(p[0].x*r.width,p[0].y*r.height,1.75,0,Math.PI*2);ctx.fill();}else{ctx.beginPath();ctx.moveTo(p[0].x*r.width,p[0].y*r.height);for(let i=1;i<p.length;i++)ctx.lineTo(p[i].x*r.width,p[i].y*r.height);ctx.stroke();}}ctx.globalAlpha=1;requestAnimationFrame(render);}requestAnimationFrame(render);
+$('pen').onclick=()=>{finish();drawing=!drawing;if(drawing)controlling=false;mode();};$('control').onclick=()=>{finish();controlling=!controlling;if(controlling)drawing=false;mode();if(controlling)$('stage').focus();};$('clear').onclick=()=>{finish();strokes=[];requestInkPaint();};
+function render(now){
+  paintFrame=null;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const fadeDuration=600;
+  strokes=strokes.filter(s=>s.ended===null||now<s.ended+s.delay+fadeDuration);
+  if(!strokes.length)return;
+  const rect=canvas.getBoundingClientRect();
+  let nextFade=Infinity;
+  for(const stroke of strokes){
+    let alpha=1;
+    if(stroke.ended!==null){
+      const untilFade=stroke.ended+stroke.delay-now;
+      nextFade=Math.min(nextFade,untilFade);
+      alpha=1+Math.min(0,untilFade)/fadeDuration;
+    }
+    ctx.globalAlpha=alpha;
+    ctx.strokeStyle=ctx.fillStyle=stroke.color;
+    ctx.lineWidth=3.5;
+    ctx.lineCap=ctx.lineJoin='round';
+    const points=stroke.points;
+    ctx.beginPath();
+    if(points.length===1){
+      ctx.arc(points[0].x*rect.width,points[0].y*rect.height,1.75,0,Math.PI*2);
+      ctx.fill();
+    }else{
+      ctx.moveTo(points[0].x*rect.width,points[0].y*rect.height);
+      for(let i=1;i<points.length;i++)ctx.lineTo(points[i].x*rect.width,points[i].y*rect.height);
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha=1;
+  if(nextFade<=0)requestInkPaint();
+  else if(Number.isFinite(nextFade))fadeTimer=setTimeout(requestInkPaint,nextFade);
+}
 async function fetchFrames(run){while(connected&&run===generation){const start=performance.now();let delay=85;try{controller=new AbortController();const timeout=setTimeout(()=>controller?.abort(),7000);let response;try{response=await fetch('frame?after='+lastFrameSeq,{cache:'no-store',signal:controller.signal});}finally{clearTimeout(timeout);}if(run!==generation)return;if(response.status===401){disconnect('Host rejected the connection. Refresh this page to retry.');return;}if(response.status===204){await new Promise(resolve=>setTimeout(resolve,150));continue;}if(!response.ok){const info=await response.json();throw new Error(info.error||'Host unavailable');}const nextSeq=Number(response.headers.get('X-Frame-Seq'));if(Number.isFinite(nextSeq))lastFrameSeq=nextSeq;const blob=await response.blob();if(run!==generation)return;const next=URL.createObjectURL(blob);await new Promise((resolve,reject)=>{const image=new Image();image.onload=resolve;image.onerror=reject;image.src=next;});if(run!==generation){URL.revokeObjectURL(next);return;}$('screen').src=next;if(imageURL)URL.revokeObjectURL(imageURL);imageURL=next;$('waiting').hidden=true;status('Connected · Live');}catch(e){if(run!==generation)return;status('Reconnecting…');$('waiting').hidden=false;$('waiting').textContent=e.message==='Failed to fetch'?'Host disconnected. Reconnecting…':e.message;delay=1200;}await new Promise(resolve=>setTimeout(resolve,Math.max(0,delay-(performance.now()-start))));}}
-function disconnect(message='Disconnected. Refresh this page to connect again.'){stopAudio();connected=false;generation++;controller?.abort();finish();strokes=[];ctrl=false;drawing=false;controlling=false;mode();$('inkstate').textContent='Host ink disconnected';$('screen').removeAttribute('src');if(imageURL)URL.revokeObjectURL(imageURL);imageURL=null;lastFrameSeq=-1;$('waiting').textContent=message;$('waiting').hidden=false;status('Disconnected');}
+function disconnect(message='Disconnected. Refresh this page to connect again.'){stopAudio();connected=false;generation++;controller?.abort();finish();strokes=[];requestInkPaint();ctrl=false;drawing=false;controlling=false;mode();$('inkstate').textContent='Host ink disconnected';$('screen').removeAttribute('src');if(imageURL)URL.revokeObjectURL(imageURL);imageURL=null;lastFrameSeq=-1;$('waiting').textContent=message;$('waiting').hidden=false;status('Disconnected');}
 async function connect(){
   connected=true;
   $('waiting').textContent='Waiting for the host screen…';

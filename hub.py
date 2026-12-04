@@ -12,6 +12,7 @@ from http import cookies
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import socket
@@ -31,6 +32,7 @@ MAX_AUDIO = 128_000
 MAX_CLIP = 16_384
 MAX_BROADCAST_FRAME = 450_000
 MAX_VOICE = 330_000  # max ten seconds of 16kHz mono signed 16-bit PCM
+PUBLIC_ORIGIN = re.compile(r'https://(?:[a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(?::\d{1,5})?')
 
 
 def make_password(password):
@@ -56,6 +58,7 @@ class HubState:
         self.directory.mkdir(parents=True, exist_ok=True)
         self.db = self.directory / 'registry.json'
         self.lock = threading.RLock()
+        self.instance_id = uuid.uuid4().hex  # Public identifier for this run; never an access token.
         self.deployments = {}  # no user-entered pairing PINs; preconfigured host bundles
         self.sessions = {}   # cookie -> expiry
         self.runtime = {}    # device id -> {seen, image, frame_seq, watched, commands, health}
@@ -275,6 +278,44 @@ class HubState:
                 data['image'] = jpeg
                 data['frame_seq'] = seq
             data['seen'] = time.monotonic()
+
+    def read_preview(self, ident, thumbnail, after):
+        with self.lock:
+            if not self.devices.get(ident, {}).get('approved'):
+                return 403, -1, b''
+            data = self.runtime.get(ident)
+            now = time.monotonic()
+            if not data or now - data['seen'] > 8:
+                return 503, -1, b''
+            data['watched'] = now + 5
+            seq, image = data['frame_seq'], data['image']
+            if thumbnail and (data.get('thumb_building') or data['thumb_seq'] == seq
+                              or (data['thumb'] is not None and now - data['thumb_at'] < .5)):
+                seq, image = data['thumb_seq'], data['thumb']
+                thumbnail = False
+            if image is None or seq <= after:
+                return 204, seq, b''
+            if not thumbnail:
+                return 200, seq, image
+            data['thumb_building'] = True
+
+        try:
+            from PIL import Image
+            with Image.open(BytesIO(image)) as pic:
+                pic.thumbnail((640, 360))
+                buff = BytesIO()
+                pic.convert('RGB').save(buff, 'JPEG', quality=55, optimize=True)
+                encoded = buff.getvalue()
+            with self.lock:
+                if self.runtime.get(ident) is not data or not self.devices.get(ident, {}).get('approved'):
+                    return 403, -1, b''
+                data.update(thumb=encoded, thumb_seq=seq, thumb_at=time.monotonic())
+            return 200, seq, encoded
+        except (OSError, ValueError):
+            return 503, seq, b''
+        finally:
+            with self.lock:
+                data['thumb_building'] = False
 
     def audio_frame(self, ident, payload, seq):
         with self.lock:
@@ -571,7 +612,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('X-Frame-Options', 'DENY')
         self.send_header('Referrer-Policy', 'no-referrer')
-        self.send_header('Content-Security-Policy', "default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
+        connect = "'self'"
+        public_url = self.server.state.public_url
+        if self.path.split('?')[0] in ('/', '/index.html') and PUBLIC_ORIGIN.fullmatch(public_url or ''):
+            connect += ' ' + public_url
+        self.send_header('Content-Security-Policy', f"default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; connect-src {connect}; frame-ancestors 'none'")
         for key, val in (headers or {}).items():
             self.send_header(key, str(val))
         self.send_header('Content-Length', str(len(content)))
@@ -659,6 +704,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         if not self.route_allowed(path): return
+        if path == '/api/agent/reachability' and self.server.scope == 'public':
+            return self.reply(200, {'instance':self.server.state.instance_id},
+                              {'Access-Control-Allow-Origin':'*'})
         if path in ('/shared-shell.css', '/shared-shell.js'):
             filename = path.removeprefix('/')
             return self.respond(200, (ROOT/'admin'/filename).read_bytes(),
@@ -711,7 +759,8 @@ class Handler(BaseHTTPRequestHandler):
             b = self.server.state.broadcast
             return self.reply(200, {'active': b['active'], 'targets': len(b['targets'])})
         if path == '/api/devices':
-            return self.reply(200, {'devices': self.server.state.listing(), 'public_url': self.server.state.public_url})
+            return self.reply(200, {'devices': self.server.state.listing(), 'public_url': self.server.state.public_url,
+                                    'instance': self.server.state.instance_id})
         if path == '/api/groups':
             return self.reply(200, {'groups': self.server.state.list_groups()})
         if path == '/api/chat':
@@ -732,6 +781,17 @@ class Handler(BaseHTTPRequestHandler):
                 filename = {'': 'index.html','index.html':'index.html','app.js':'app.js','style.css':'style.css'}[leaf]
                 mime = {'html':'text/html; charset=utf-8','js':'text/javascript; charset=utf-8','css':'text/css; charset=utf-8'}[filename.rsplit('.',1)[1]]
                 return self.respond(200, (ROOT/'web'/filename).read_bytes(), mime)
+            if leaf in ('frame','thumb'):
+                try:
+                    after = int(parse_qs(urlsplit(self.path).query).get('after', ['-1'])[0])
+                except (ValueError, TypeError):
+                    after = -1
+                code, seq, image = self.server.state.read_preview(ident, leaf == 'thumb', after)
+                if code == 403:
+                    return self.reply(code, {'error':'Approval required'})
+                if code == 503:
+                    return self.reply(code, {'error':'Host preview unavailable'})
+                return self.respond(code, image, 'image/jpeg', {'X-Frame-Seq':seq})
             with self.server.state.lock:
                 data = self.server.state.runtime.get(ident)
                 if not data or time.monotonic() - data['seen'] > 8:
@@ -758,32 +818,6 @@ class Handler(BaseHTTPRequestHandler):
                 if leaf == 'ink-status':
                     return self.reply(200, {'ready': data['health'].get('ink_ready', False),
                                             'message': data['health'].get('ink_message', 'Checking host')})
-                if leaf in ('frame','thumb'):
-                    data['watched'] = time.monotonic()+5
-                    seq = data['frame_seq']
-                    try: after = int(parse_qs(urlsplit(self.path).query).get('after', ['-1'])[0])
-                    except (ValueError, TypeError): after = -1
-                    if data['image'] is None:
-                        return self.respond(204, b'', headers={'X-Frame-Seq':seq})
-                    if leaf == 'thumb':
-                        # Thumbnail streams are deliberately throttled and JPEG-downsampled.
-                        if data['thumb'] is not None and time.monotonic()-data['thumb_at'] < .5:
-                            seq = data['thumb_seq']
-                        elif data['thumb_seq'] != seq:
-                            from PIL import Image
-                            with Image.open(BytesIO(data['image'])) as pic:
-                                pic.thumbnail((640, 360))
-                                buff = BytesIO()
-                                pic.convert('RGB').save(buff, 'JPEG', quality=55, optimize=True)
-                                data['thumb'] = buff.getvalue()
-                            data['thumb_seq'] = seq
-                            data['thumb_at'] = time.monotonic()
-                        if seq <= after or data['thumb'] is None:
-                            return self.respond(204, b'', headers={'X-Frame-Seq':seq})
-                        return self.respond(200, data['thumb'], 'image/jpeg', {'X-Frame-Seq':seq})
-                    if seq <= after:
-                        return self.respond(204, b'', headers={'X-Frame-Seq':seq})
-                    return self.respond(200, data['image'], 'image/jpeg', {'X-Frame-Seq':seq})
         return self.reply(404, {'error':'Not found'})
     def do_POST(self):
         path = urlsplit(self.path).path
@@ -943,7 +977,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = self.json_body(4096)
                 url = data.get('public_url','').strip().rstrip('/')
                 parsed = urlsplit(url)
-                if url and (parsed.scheme != 'https' or not parsed.hostname or parsed.path not in ('','/') or parsed.username or parsed.password or parsed.query or parsed.fragment):
+                if url and (not PUBLIC_ORIGIN.fullmatch(url) or not parsed.hostname or parsed.port == 0):
                     raise ValueError('Enter a permanent HTTPS URL without a path')
                 self.server.state.public_url = url
                 self.server.state.save()

@@ -112,7 +112,7 @@ Open **Universal Broadcast** in the Admin app. Select individual approved, onlin
 - **Clipboard:** copy one text value to selected hosts' clipboards; it does not continuously read their clipboards.
 - **Voice announcement:** distribute a short authorized audio announcement. Separate from the per-PC system-speaker monitoring feature.
 
-Hosts must turn on the corresponding **Allow ...** settings through their tray menu; permissions are off by default for these optional sharing features. A queued command is not evidence that a user has seen it. This is not an invisible broadcast feature.
+The tray host starts with its **Allow ...** settings enabled. Host users can turn each feature off in the tray menu. The tray shows when Elleson is viewing the PC and provides **Stop sharing and exit**. A queued command is not evidence that a user has seen it.
 
 ## 9. Remote PC control, audio and clipboard
 

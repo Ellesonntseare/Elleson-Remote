@@ -6,19 +6,57 @@ const visible=(id,on)=>{$(id).hidden=!on;};
 let devices=[],activeId=null,filter='all',updating=false,previewRequest=0,previewPending=false;
 function setActiveHost(id){
  if(activeId===id)return;
+ deviceRows.get(activeId)?.button.classList.remove('selected');
  activeId=id;
+ deviceRows.get(id)?.button.classList.add('selected');
  resetPreview('Waiting for live screen','The selected host has not sent an image yet');
 }
-function hubStatus(state,message){
- $('hubStatus').textContent=message;
- $('hubStatus').parentElement.dataset.status=state;
+function connectionStatus(id,state,message){
+ const label=$(id);
+ if(label.textContent!==message)label.textContent=message;
+ label.parentElement.dataset.status=state;
+}
+let routeKey='',routeController=null,routeCheckedAt=0;
+function cancelRoute(){
+ routeController?.abort();
+ routeController=null;
+ routeKey='';
+}
+async function checkPublicRoute(url,instance){
+ if(!url||!instance){
+  cancelRoute();
+  connectionStatus('routeStatus','checking','Public route · Not configured');
+  return;
+ }
+ const key=url+' '+instance;
+ if(routeKey===key&&(routeController||Date.now()-routeCheckedAt<30000))return;
+ cancelRoute();
+ routeKey=key;
+ const controller=new AbortController();
+ routeController=controller;
+ const timer=setTimeout(()=>controller.abort(),4500);
+ try{
+  const response=await fetch(new URL('/api/agent/reachability',url),{
+   credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal
+  });
+  if(!response.ok)throw Error();
+  const data=await response.json();
+  if(routeController!==controller)return;
+  const matches=data.instance===instance;
+  connectionStatus('routeStatus',matches?'online':'offline',matches?'Public route · Connected':'Public route · Different hub');
+ }catch{
+  if(routeController===controller)connectionStatus('routeStatus','offline','Public route · Unreachable from this PC');
+ }finally{
+  clearTimeout(timer);
+  if(routeController===controller){routeController=null;routeCheckedAt=Date.now();}
+ }
 }
 function statusFor(d){return !d.approved?'Pending':d.online?'Online':'Offline';}
 function selectDevice(id){
  if(!devices.some(d=>d.id===id))return;
  setActiveHost(id);
  try{sessionStorage.setItem('elleson_selected_host',id);}catch{}
- renderDevices();renderSelected();loadPreview();
+ renderSelected();loadPreview();
 }
 function cycleHost(offset){
  const candidates=devices.filter(d=>d.approved&&d.online);
@@ -29,20 +67,66 @@ function cycleHost(offset){
 }
 $('previousHost').onclick=()=>cycleHost(-1);
 $('nextHost').onclick=()=>cycleHost(1);
+const deviceRows=new Map();
+const emptyList=document.createElement('div');
+emptyList.className='preview-empty';
+emptyList.style.minHeight='150px';
+
+function createDeviceRow(id){
+ const button=document.createElement('button');
+ button.type='button';
+ button.className='device';
+ const icon=document.createElement('span');
+ icon.className='device-icon';
+ icon.textContent='▣';
+ const owner=document.createElement('span');
+ owner.className='device-owner';
+ const title=document.createElement('strong');
+ const hint=document.createElement('small');
+ const badge=document.createElement('span');
+ owner.append(title,hint);
+ button.append(icon,owner,badge);
+ button.addEventListener('click',()=>selectDevice(id));
+ return {button,title,hint,badge};
+}
 function renderDevices(){
- const list=$('devices');list.replaceChildren();const term=$('deviceFilter').value.trim().toLowerCase();
+ const list=$('devices');
+ const term=$('deviceFilter').value.trim().toLowerCase();
  const rows=devices.filter(d=>(filter==='all'||(filter==='online'&&d.online&&d.approved)||(filter==='pending'&&!d.approved))&&d.name.toLowerCase().includes(term));
- if(!rows.length){const e=document.createElement('div');e.className='preview-empty';e.style.minHeight='150px';e.textContent=devices.length?'No matching computers.':'No computers registered. Use Host Setup below to enroll authorized devices.';list.append(e);}
+ const visibleIds=new Set(rows.map(d=>d.id));
+ for(const [id,row] of deviceRows){
+   if(!visibleIds.has(id)){row.button.remove();deviceRows.delete(id);}
+ }
+ if(!rows.length){
+   const message=devices.length?'No matching computers.':'No computers registered. Use Host Setup below to enroll authorized devices.';
+   if(emptyList.textContent!==message)emptyList.textContent=message;
+   if(!emptyList.parentNode)list.append(emptyList);
+   return;
+ }
+ emptyList.remove();
+ let next=list.firstElementChild;
  for(const d of rows){
-   const b=document.createElement('button');b.type='button';b.className='device'+(activeId===d.id?' selected':'');b.setAttribute('aria-label','Select '+d.name);
-   const ico=document.createElement('span');ico.className='device-icon';ico.textContent='▣';
-   const owner=document.createElement('span');owner.className='device-owner';const title=document.createElement('strong');title.textContent=d.name;const hint=document.createElement('small');hint.textContent=d.approved?(d.online?'Connected through secure hub':'Not currently connected'):'Needs your approval';owner.append(title,hint);
-   const badge=document.createElement('span');badge.className='status-pill '+(d.approved?(d.online?'online':''):'pending');badge.textContent=statusFor(d);
-   b.append(ico,owner,badge);b.addEventListener('click',()=>selectDevice(d.id));list.append(b);
+   let row=deviceRows.get(d.id);
+   if(!row){row=createDeviceRow(d.id);deviceRows.set(d.id,row);}
+   if(row.title.textContent!==d.name){
+     row.title.textContent=d.name;
+     row.button.setAttribute('aria-label','Select '+d.name);
+   }
+   const status=statusFor(d);
+   if(row.badge.textContent!==status){
+     row.badge.textContent=status;
+     row.badge.className='status-pill '+(d.approved?(d.online?'online':''):'pending');
+     row.hint.textContent=d.approved?(d.online?'Connected through secure hub':'Not currently connected'):'Needs your approval';
+   }
+   row.button.classList.toggle('selected',activeId===d.id);
+   if(row.button!==next)list.insertBefore(row.button,next);
+   next=row.button.nextElementSibling;
  }
 }
 function renderSelected(){
  const d=devices.find(x=>x.id===activeId);
+ const hostState=d?(d.online?'Online':'Offline'):'None';
+ connectionStatus('hostStatus',d?.online?'online':d?'offline':'checking','Selected PC · '+hostState);
  const online=devices.filter(x=>x.approved&&x.online);
  const canCycle=online.length>(online.some(x=>x.id===activeId)?1:0);
  $('previousHost').disabled=$('nextHost').disabled=!canCycle;
@@ -84,13 +168,24 @@ $('approveSelected').onclick=async()=>{if(!activeId)return;try{await post('/api/
 $('removeSelected').onclick=async()=>{const d=devices.find(x=>x.id===activeId);if(!d||!confirm('Remove '+d.name+'? This revokes its access and requires new enrollment.'))return;try{await api('/api/devices/'+encodeURIComponent(d.id),{method:'DELETE'});activeId=null;await update();}catch(e){alert(e.message);}};
 $('downloadHost').onclick=async()=>{try{const r=await fetch('/api/host-package',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'same-origin'});if(!r.ok){const e=await r.json();throw Error(e.error||'Cannot create host package');}const blob=await r.blob();const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='Elleson-Host-Setup.zip';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);$('hostMessage').textContent='Private setup package generated. Build the Windows installer and approve each new PC.';}catch(e){$('hostMessage').textContent=e.message;}};
 $('disablePackages').onclick=async()=>{if(!confirm('Disable all unused host setup packages?'))return;try{await post('/api/deployments/disable',{});$('hostMessage').textContent='Unused enrollment packages have been revoked.';}catch(e){$('hostMessage').textContent=e.message;}};
-$('urlForm').onsubmit=async e=>{e.preventDefault();try{await post('/api/config',{public_url:$('publicUrl').value});$('urlMessage').textContent='Address saved. The named tunnel and DNS route must also be configured.';}catch(e){$('urlMessage').textContent=e.message;}};
+$('urlForm').onsubmit=async e=>{e.preventDefault();try{await post('/api/config',{public_url:$('publicUrl').value});location.reload();}catch(e){$('urlMessage').textContent=e.message;}};
 async function update(){if(updating||$('dashboard').hidden)return;updating=true;try{const r=await api('/api/devices');devices=r.devices||[];$('total').textContent=devices.length;$('online').textContent=devices.filter(x=>x.online&&x.approved).length;$('viewing').textContent=devices.filter(x=>x.viewing).length;$('pending').textContent=devices.filter(x=>!x.approved).length;
  if(document.activeElement!==$('publicUrl'))$('publicUrl').value=r.public_url||'';
  if(!activeId||!devices.some(d=>d.id===activeId)){
   let remembered=null;try{remembered=sessionStorage.getItem('elleson_selected_host');}catch{}
   setActiveHost(devices.find(x=>x.id===remembered)?.id||devices.find(x=>x.online&&x.approved)?.id||devices[0]?.id||null);
  }
- $('lastUpdate').textContent='Updated '+new Date().toLocaleTimeString();hubStatus('online','Hub connected');renderDevices();renderSelected();
- }catch(e){hubStatus('offline','Hub unavailable');resetPreview('Hub unavailable','Reconnect to see a current preview');$('lastUpdate').textContent=e.message;}finally{updating=false;}}
-setInterval(update,3000);setInterval(loadPreview,1700);update();
+ $('lastUpdate').textContent='Updated '+new Date().toLocaleTimeString();connectionStatus('hubStatus','online','Local hub · Connected');checkPublicRoute(r.public_url,r.instance);renderDevices();renderSelected();
+ }catch(e){cancelRoute();connectionStatus('hubStatus','offline','Local hub · Unavailable');connectionStatus('routeStatus','checking','Public route · Unknown');connectionStatus('hostStatus','checking','Selected PC · Unknown');resetPreview('Hub unavailable','Reconnect to see a current preview');$('lastUpdate').textContent=e.message;}finally{updating=false;}}
+let listTimer,previewTimer;
+function scheduleRefresh(){
+ clearInterval(listTimer);
+ clearInterval(previewTimer);
+ if(document.hidden)return;
+ update();
+ loadPreview();
+ listTimer=setInterval(update,3000);
+ previewTimer=setInterval(loadPreview,1700);
+}
+document.addEventListener('visibilitychange',scheduleRefresh);
+scheduleRefresh();

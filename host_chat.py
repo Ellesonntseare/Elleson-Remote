@@ -64,10 +64,8 @@ class ChatHotkey:
 
 
 class HostChatUI:
-    def __init__(self, get_agent, session_status=None, stop_sharing=None):
+    def __init__(self, get_agent):
         self.get_agent = get_agent
-        self.session_status = session_status
-        self.stop_sharing = stop_sharing
         self.queue = queue.Queue(maxsize=200)
         self.thread = None
         self.stopped = threading.Event()
@@ -272,30 +270,6 @@ class HostChatUI:
                     first_batch = False
             root.after(120, tick)
 
-        if self.session_status is not None and self.stop_sharing is not None:
-            root.title('Elleson Remote')
-            root.resizable(False, False)
-            panel = tk.Frame(root, bg='#101e2d', padx=8, pady=4)
-            panel.pack()
-            tk.Label(panel, text='Screen sharing', bg='#101e2d', fg='white').pack(side='left')
-            tk.Button(panel, text='Stop', command=self.stop_sharing).pack(side='left', padx=(8,0))
-            root.protocol('WM_DELETE_WINDOW', self.stop_sharing)
-            visible = False
-
-            def update_status():
-                nonlocal visible
-                agent = self.get_agent()
-                active = bool(agent and agent.approved and agent.watching and not agent.stop.is_set())
-                if active != visible:
-                    visible = active
-                    if active:
-                        root.deiconify()
-                    else:
-                        root.withdraw()
-                if not self.stopped.is_set():
-                    root.after(500, update_status)
-
-            update_status()
         root.after(100, tick)
         try: root.mainloop()
         finally: self.stopped.set()
