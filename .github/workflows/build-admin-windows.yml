@@ -20,7 +20,11 @@ jobs:
           python-version: "3.13"
       - name: Build Admin desktop app
         shell: pwsh
-        run: .\Build-Admin-EXE.ps1
+        run: |
+          python -m venv .venv-build
+          if ($LASTEXITCODE -ne 0) { throw "Could not create the Python 3.13 build environment." }
+          $env:VIRTUAL_ENV = Join-Path $PWD ".venv-build"
+          .\Build-Admin-EXE.ps1
       - name: Package complete app folder
         shell: pwsh
         run: Compress-Archive -Path .\dist\Elleson-Admin -DestinationPath .\Elleson-Admin-v0.4.2.zip -CompressionLevel Optimal
