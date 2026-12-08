@@ -25,12 +25,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not create the Python 3.13 build environment." }
           $env:VIRTUAL_ENV = Join-Path $PWD ".venv-build"
           .\Build-Admin-EXE.ps1
-      - name: Package complete app folder
-        shell: pwsh
-        run: Compress-Archive -Path .\dist\Elleson-Admin -DestinationPath .\Elleson-Admin-v0.4.2.zip -CompressionLevel Optimal
       - uses: actions/upload-artifact@v4
         with:
           name: Elleson-Admin-v0.4.2-Windows
-          path: Elleson-Admin-v0.4.2.zip
+          path: dist/Elleson-Admin/
           if-no-files-found: error
           retention-days: 30
