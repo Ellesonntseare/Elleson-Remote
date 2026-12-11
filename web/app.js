@@ -5,7 +5,7 @@ let connected=false, drawing=false, controlling=false, ctrl=false, active=null, 
 let lastFrameSeq=-1, lastMoveSent=0, controlHeld=null;
 let generation=0, controller=null, imageURL=null;
 function status(message){$('state').textContent=message;}
-let paintFrame=null,fadeTimer=null;
+let paintFrame=null,fadeTimer=null,strokeSequence=0;
 function requestInkPaint(){
   if(fadeTimer!==null){clearTimeout(fadeTimer);fadeTimer=null;}
   if(paintFrame===null)paintFrame=requestAnimationFrame(render);
@@ -15,7 +15,7 @@ new ResizeObserver(resize).observe($('stage'));
 function mode(){canvas.classList.toggle('drawing',drawing||ctrl);canvas.classList.toggle('controlling',controlling&&!drawing&&!ctrl);$('pen').setAttribute('aria-pressed',String(drawing));$('control').setAttribute('aria-pressed',String(controlling));$('hint').textContent=drawing?'Draw mode on · Swipe to draw':controlling?'Control mode on · Click or drag to operate remote desktop · Focus screen to type':'Computer: hold Ctrl and move to draw · Phone: tap Draw, then swipe';}
 function finish(){if(active){active.ended=performance.now();active=null;requestInkPaint();}if(pointer!==null){try{canvas.releasePointerCapture(pointer);}catch{}pointer=null;}}
 function point(e){const r=canvas.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};}
-function begin(e){finish();active={points:[point(e)],color:$('color').value,delay:Number($('fade').value),ended:null};strokes.push(active);if(strokes.length>200)strokes.shift();requestInkPaint();}
+function begin(e){finish();active={id:++strokeSequence,shared:false,points:[point(e)],color:$('color').value,delay:Number($('fade').value),ended:null};strokes.push(active);if(strokes.length>200)strokes.shift();requestInkPaint();}
 canvas.addEventListener('pointerdown',e=>{if(!connected||!(drawing||e.ctrlKey)||(e.pointerType==='mouse'&&e.button!==0))return;e.preventDefault();begin(e);pointer=e.pointerId;canvas.setPointerCapture(pointer);});
 canvas.addEventListener('pointermove',e=>{if(!connected||!(drawing||e.ctrlKey)){finish();return;}if(e.pointerType!=='mouse'&&e.pointerId!==pointer)return;if(!active){if(e.pointerType!=='mouse'||(!e.ctrlKey&&e.buttons!==1))return;e.preventDefault();begin(e);return;}if(pointer!==null&&pointer!==e.pointerId)return;e.preventDefault();const samples=e.getCoalescedEvents?.();for(const sample of samples?.length?samples:[e]){if(active.points.length<20000)active.points.push(point(sample));}requestInkPaint();});
 canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);canvas.addEventListener('lostpointercapture',finish);canvas.addEventListener('pointerleave',()=>{if(pointer===null)finish();});
@@ -23,16 +23,17 @@ window.addEventListener('keydown',e=>{if(e.key==='Control'&&connected&&!controll
 window.addEventListener('keyup',e=>{if(e.key==='Control'){ctrl=false;finish();mode();}});
 window.addEventListener('blur',()=>{ctrl=false;finish();mode();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){ctrl=false;finish();mode();}});
-$('pen').onclick=()=>{finish();drawing=!drawing;if(drawing)controlling=false;mode();};$('control').onclick=()=>{finish();controlling=!controlling;if(controlling)drawing=false;mode();if(controlling)$('stage').focus();};$('clear').onclick=()=>{finish();strokes=[];requestInkPaint();};
+$('pen').onclick=()=>{finish();drawing=!drawing;if(drawing)controlling=false;mode();};$('control').onclick=()=>{finish();controlling=!controlling;if(controlling)drawing=false;mode();if(controlling)$('stage').focus();};$('clear').onclick=()=>{finish();strokes=[];inkClearVersion++;requestInkPaint();};
 function render(now){
   paintFrame=null;
   ctx.clearRect(0,0,canvas.width,canvas.height);
   const fadeDuration=600;
-  strokes=strokes.filter(s=>s.ended===null||now<s.ended+s.delay+fadeDuration);
+  strokes=strokes.filter(s=>!s.shared||s.ended===null||now<s.ended+s.delay+fadeDuration);
   if(!strokes.length)return;
   const rect=canvas.getBoundingClientRect();
   let nextFade=Infinity;
   for(const stroke of strokes){
+    if(stroke.ended!==null&&now>=stroke.ended+stroke.delay+fadeDuration)continue;
     let alpha=1;
     if(stroke.ended!==null){
       const untilFade=stroke.ended+stroke.delay-now;
@@ -124,34 +125,46 @@ $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exi
 // stale packets from overtaking newer strokes, clears, or finger-lift events.
 const inkClient=Date.now().toString(36)+Math.random().toString(36).slice(2);
 let inkSequence=0, inkLastShared=null, inkStatusAt=0, inkRetryAt=0;
+let inkClearVersion=0,inkClearSent=0;
 function inkPacket(empty=false){
   const now=performance.now();
-  const visible=empty?[]:strokes.filter(s=>s.ended===null||now-s.ended<s.delay+600).slice(-60);
+  const clear=empty||inkClearVersion>inkClearSent;
+  const visible=clear?[]:strokes.filter(s=>!s.shared||s.ended===null||now-s.ended<s.delay+600).slice(-60);
   const total=visible.reduce((n,s)=>n+s.points.length,0);
-  return {client:inkClient,seq:++inkSequence,strokes:visible.map(s=>{
-    const n=Math.min(s.points.length,2000,Math.max(1,Math.floor(12000*s.points.length/Math.max(1,total))));
+  return {client:inkClient,seq:++inkSequence,retain:true,clear,strokes:visible.map(s=>{
+    // Keep the whole JSON packet below the hub's 64 KiB request limit.
+    const n=Math.min(s.points.length,2000,Math.max(1,Math.floor(2000*s.points.length/Math.max(1,total))));
     const points=Array.from({length:n},(_,i)=>{
       const p=s.points[n===1?0:Math.round(i*(s.points.length-1)/(n-1))];
       return [Math.round(p.x*100000)/100000,Math.round(p.y*100000)/100000];
     });
-    return {points,color:s.color,delay:s.delay,age:s.ended===null?null:Math.min(10000,Math.max(0,Math.round(now-s.ended)))};
+    return {id:s.id,points,color:s.color,delay:s.delay,age:s.ended===null?null:Math.min(10000,Math.max(0,Math.round(now-s.ended)))};
   })};
 }
 async function syncInk(){
   try{
     if(connected&&performance.now()>=inkRetryAt){
-      if(strokes.length||inkLastShared!==false){
+      if(strokes.length||inkLastShared!==false||inkClearVersion>inkClearSent){
+        const clearVersion=inkClearVersion;
+        const versions=new Map(strokes.map(s=>[s.id,{ended:s.ended,points:s.points.length}]));
         const packet=inkPacket();
         const response=await fetch('ink',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(packet),signal:AbortSignal.timeout(3000)});
-        if(!response.ok){const info=await response.json();throw new Error(info.error||'Host ink unavailable');}
+        if(!response.ok){const info=await response.json().catch(()=>({}));throw new Error(info.error||'Drawing connection failed ('+response.status+')');}
+        if(packet.clear)inkClearSent=clearVersion;
+        const sent=new Set(packet.strokes.map(s=>s.id));
+        for(const stroke of strokes){
+          const version=versions.get(stroke.id);
+          if(sent.has(stroke.id)&&version.ended!==null&&version.ended===stroke.ended&&version.points===stroke.points.length)stroke.shared=true;
+        }
+        requestInkPaint();
         inkLastShared=packet.strokes.length>0;
-        $('inkstate').textContent='Ink is visible on the host PC';
+        $('inkstate').textContent=packet.strokes.length?'Drawing sent to host':'Host ready for drawing';
       }else if(performance.now()>=inkStatusAt){
         inkStatusAt=performance.now()+2500;
         const response=await fetch('ink-status',{signal:AbortSignal.timeout(3000)});
         const info=await response.json();
         if(!response.ok||!info.ready)throw new Error(info.message||'Host ink unavailable');
-        $('inkstate').textContent='Ink is visible on the host PC';
+        $('inkstate').textContent='Host ready for drawing';
       }
     }
   }catch(error){

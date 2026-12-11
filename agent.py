@@ -132,6 +132,7 @@ class Agent:
         self.config=config
         self.capture=Capture(monitor, demo)
         self.ink=InkStore()
+        self.ink_visible_strokes=0
         self.capture.ink=self.ink
         self.demo=demo
         self.overlay=None
@@ -431,6 +432,7 @@ class Agent:
         while not self.stop.is_set():
             try:
                 info={'file_transfer': 1, 'ink_ready':self.ready,'ink_message':self.ink_message,
+                      'ink_visible_strokes':self.ink_visible_strokes,
                       'wake_relay':int(sys.platform == 'win32' and not self.demo),
                       'wake_adapters':self.wake_adapters, 'wake_error':self.wake_error,
                       'control':sys.platform=='win32' and not self.demo,
@@ -454,6 +456,9 @@ class Agent:
                 self.watching = self.approved and bool(reply.get('watching', False))
                 self.audio_listening = (self.watching and reply.get('audio_source') == 'microphone'
                                         and bool(reply.get('audio_listening', False)))
+                self.last_error=None
+                for cmd in reply.get('commands',[]):
+                    if isinstance(cmd,dict):self.handle(cmd)
                 self.chat_refresh()
                 self.broadcast_refresh(reply.get('broadcast', False))
                 self.voice_refresh(reply.get('voice_broadcast',False))
@@ -462,9 +467,6 @@ class Agent:
                     logging.info('Connected to admin hub: %s', status)
                     self.last_logged_state=status
                 self.failure_count=0
-                self.last_error=None
-                for cmd in reply.get('commands',[]):
-                    if isinstance(cmd,dict):self.handle(cmd)
                 self.stop.wait(.12 if reply.get('watching') else .7)
             except HTTPError as exc:
                 exc.close()
@@ -487,7 +489,9 @@ class Agent:
         self.stop.wait(min(20,2**self.failure_count))
     def tick(self):
         if self.overlay:
-            try:self.overlay.tick()
+            try:
+                self.overlay.tick()
+                self.ink_visible_strokes=len(self.overlay.last_signature or ())
             except Exception as exc:
                 self.ink_message='Host overlay stopped: '+str(exc)
                 self.ready=False

@@ -16,6 +16,8 @@ class InkStore:
         sequence, raw = packet.get('seq'), packet.get('strokes')
         if type(sequence) is not int or not 0 <= sequence <= 2**53 or not isinstance(raw, list) or len(raw) > 60:
             raise ValueError('Invalid drawing packet')
+        retain = packet.get('retain') is True
+        clear = packet.get('clear') is True
         now, total, strokes = self.clock(), 0, []
         for stroke in raw:
             if not isinstance(stroke, dict):
@@ -38,7 +40,10 @@ class InkStore:
                 if not isinstance(point, list) or len(point) != 2 or any(type(v) not in (int, float) or not math.isfinite(v) or not 0 <= v <= 1 for v in point):
                     raise ValueError('Invalid point coordinates')
                 normalized.append(tuple(point))
-            strokes.append({'points': normalized, 'color': color, 'delay': delay / 1000,
+            stroke_id = stroke.get('id')
+            if retain and (type(stroke_id) is not int or not 0 <= stroke_id <= 2**53):
+                raise ValueError('Invalid stroke ID')
+            strokes.append({'id': stroke_id, 'points': normalized, 'color': color, 'delay': delay / 1000,
                             'ended': None if age is None else now - age / 1000})
         with self.lock:
             previous = self.viewers.get(owner)
@@ -46,6 +51,31 @@ class InkStore:
                 return False
             if owner not in self.viewers and len(self.viewers) >= 60:
                 raise ValueError('Too many drawing viewers. Try again in a minute.')
+            if retain and not clear:
+                existing = {s['id']: s for s in previous['strokes']} if previous else {}
+                received = set()
+                for stroke in strokes:
+                    ident = stroke['id']
+                    if ident in received:
+                        raise ValueError('Duplicate stroke ID')
+                    received.add(ident)
+                    old = existing.get(ident)
+                    # Fade from first host receipt, not the phone's clock. Later
+                    # updates must never restart a completed stroke's lifetime.
+                    if old and old['ended'] is not None:
+                        stroke['ended'] = old['ended']
+                    elif stroke['ended'] is not None:
+                        stroke['ended'] = now
+                for ident, old in existing.items():
+                    if ident not in received:
+                        kept = dict(old)
+                        if kept['ended'] is None:
+                            kept['ended'] = now
+                        if now - kept['ended'] < kept['delay'] + .6:
+                            strokes.append(kept)
+                strokes = strokes[:60]
+            if clear:
+                strokes = []
             self.viewers[owner] = {'seq': sequence, 'seen': now, 'strokes': strokes}
         return True
 
