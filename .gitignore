@@ -14,3 +14,8 @@ chat-history.json
 quick-guide-seen.json
 pending-name.json
 /.build-venv/
+mobile-access.json
+/android/build/
+/android/.signing/
+*.apk
+*.jks

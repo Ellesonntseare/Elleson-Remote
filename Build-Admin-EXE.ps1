@@ -11,7 +11,7 @@ if($LASTEXITCODE -ne 0){throw 'Could not install Windows build dependencies.'}
 $argv=@('-m','PyInstaller','--noconfirm','--clean','--onedir','--windowed',
         '--name','Elleson-Admin',
         '--hidden-import','webview.platforms.edgechromium',
-        '--add-data','admin;admin','--add-data','web;web','--add-data','fleet;fleet',
+        '--add-data','mobile;mobile','--add-data','admin;admin','--add-data','web;web','--add-data','fleet;fleet',
         '--add-data','groups;groups','--add-data','broadcast;broadcast','--add-data','chat;chat')
 # Files needed to generate host setup ZIP from the packaged native app.
 $source=@('host_gui.py','host_chat.py','host_autostart.py','agent.py','host.py','control_windows.py','ink.py',

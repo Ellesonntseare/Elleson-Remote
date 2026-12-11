@@ -37,6 +37,8 @@
       <section class="setup-grid" id="deployment"><div class="panel config-panel"><div class="eyebrow">HOST DEPLOYMENT</div><h2>One-click host setup</h2><div class="config-actions"><button class="button primary" id="downloadHost">↓ Download host setup</button><button class="button subtle" id="disablePackages" type="button">Revoke unused packages</button></div><p id="hostMessage" role="status" class="small"></p></div>
       <div class="panel config-panel" id="settings"><div class="eyebrow">CLOUD CONNECTION</div><h2>Permanent hub address</h2><form id="urlForm"><label for="publicUrl">Public HTTPS URL</label><div class="inline-form"><input id="publicUrl" type="url" placeholder="https://elleson.teamtrader.co.za"><button class="button secondary" type="submit">Save</button></div></form><p id="urlMessage" role="status" class="small"></p></div></section>
 
+      <section class="panel config-panel" id="mobileSettings"><div class="eyebrow">ANDROID ADMIN</div><h2>Mobile access</h2><form id="mobileForm"><label for="mobilePassword">Mobile password</label><div class="inline-form"><input id="mobilePassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required><button class="button secondary">Enable / change password</button></div></form><button class="button subtle" id="disableMobile" type="button">Disable mobile access</button><p id="mobileStatus" class="small" role="status"></p></section>
+
     </div>
   </main>
 </div>

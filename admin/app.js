@@ -195,3 +195,7 @@ function scheduleRefresh(){
 }
 document.addEventListener('visibilitychange',scheduleRefresh);
 scheduleRefresh();
+
+$('mobileForm').onsubmit=async event=>{event.preventDefault();try{await post('/api/mobile-settings',{enabled:true,password:$('mobilePassword').value});$('mobilePassword').value='';$('mobileStatus').textContent='Mobile access enabled';}catch(e){$('mobileStatus').textContent=e.message;}};
+$('disableMobile').onclick=async()=>{try{await post('/api/mobile-settings',{enabled:false});$('mobileStatus').textContent='Mobile access disabled';}catch(e){$('mobileStatus').textContent=e.message;}};
+api('/api/mobile-settings').then(r=>{$('mobileStatus').textContent=r.enabled?'Mobile access enabled':'Mobile access disabled';}).catch(e=>{$('mobileStatus').textContent=e.message;});

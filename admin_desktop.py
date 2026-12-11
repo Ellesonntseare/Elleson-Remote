@@ -42,7 +42,7 @@ def main():
             raise SystemExit('Cannot start local Elleson hub. Check whether ports 8787 and 8788 are in use.')
     try:
         webview.settings['ALLOW_DOWNLOADS'] = True
-        webview.create_window('Elleson Admin v0.5.1',f'http://127.0.0.1:{cfg.admin_port}/',
+        webview.create_window('Elleson Admin v0.6.0',f'http://127.0.0.1:{cfg.admin_port}/',
                               width=1440,height=900,min_size=(950,680))
         webview.start(gui='edgechromium')  # Require WebView2; no Chrome browser window.
     finally:

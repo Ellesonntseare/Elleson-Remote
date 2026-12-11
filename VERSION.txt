@@ -1,1 +1,1 @@
-Elleson Remote v0.5.1 — Wake-on-LAN for enrolled host PCs
+Elleson Remote v0.6.0 — Android Admin and secure mobile access

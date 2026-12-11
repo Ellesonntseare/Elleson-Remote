@@ -25,6 +25,7 @@ from urllib.parse import urlsplit, parse_qs
 import webbrowser
 from file_bridge import FileBridge, handle_files
 from wake_bridge import WakeBridge, handle_wake_route
+from mobile_access import MobileAccess, route_mobile
 
 ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent))
 DEFAULT_PUBLIC_URL = 'https://elleson.teamtrader.co.za'  # permanent named Cloudflare Tunnel hostname
@@ -65,6 +66,8 @@ class HubState:
         self.sessions = {}   # cookie -> expiry
         self.files = FileBridge(self)
         self.wake = WakeBridge(self)
+        self.mobile = MobileAccess(self, make_password, verify_password)
+        self.mobile_root = ROOT/'mobile'
         self.runtime = {}    # device id -> {seen, image, frame_seq, watched, commands, health}
         self.failed_login = []
         self.chat_file = self.directory / 'chat-history.json'
@@ -616,6 +619,10 @@ class Handler(BaseHTTPRequestHandler):
         # Avoid logging agent secrets, session cookies, and screen URLs.
         return
     def respond(self, code, content=b'', mime='application/json', headers=None):
+        if getattr(self, 'mobile_authenticated', False) and mime.startswith('text/html'):
+            page = content.decode('utf-8').replace('href="/', 'href="/mobile/').replace('src="/', 'src="/mobile/')
+            page = page.replace('<head>', '<head><script src="/mobile/shell.js"></script>')
+            content = page.encode('utf-8')
         self.send_response(code)
         self.send_header('Content-Type', mime)
         self.send_header('Cache-Control', 'no-store')
@@ -675,7 +682,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.scope == 'admin' and self.client_address[0] in ('127.0.0.1', '::1'):
             return True  # Windows login protects the local desktop; never served on public listener
         if self.server.scope == 'public':
-            return False
+            return bool(getattr(self, 'mobile_authenticated', False))
         jar = cookies.SimpleCookie()
         try: jar.load(self.headers.get('Cookie', ''))
         except cookies.CookieError: return False
@@ -692,6 +699,10 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
     def route_allowed(self, path):
+        self.mobile_authenticated = False
+        if path.startswith('/mobile/') and self.command not in ('GET','POST'):
+            self.reply(405, {'error':'Method not allowed'})
+            return False
         # Block DNS rebinding and foreign Host headers on the local-only console.
         if self.server.scope == 'admin':
             host = self.headers.get('Host', '')
@@ -701,7 +712,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
                 self.reply(403, {'error':'Local admin console only'})
                 return False
-        if self.server.scope == 'public' and not path.startswith('/api/agent/'):
+        if self.server.scope == 'public' and not path.startswith(('/api/agent/', '/mobile/')):
             self.close_connection = True
             self.reply(404, {'error':'Endpoint not available'})
             return False
@@ -712,8 +723,11 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def do_GET(self):
+        self.mobile_authenticated = False
         path = urlsplit(self.path).path
         if not self.route_allowed(path): return
+        if route_mobile(self, 'GET'): return
+        path = urlsplit(self.path).path
         if handle_files(self, self.command): return
         if path == '/api/agent/reachability' and self.server.scope == 'public':
             return self.reply(200, {'instance':self.server.state.instance_id},
@@ -841,8 +855,11 @@ class Handler(BaseHTTPRequestHandler):
                                             'message': data['health'].get('ink_message', 'Checking host')})
         return self.reply(404, {'error':'Not found'})
     def do_POST(self):
+        self.mobile_authenticated = False
         path = urlsplit(self.path).path
         if not self.route_allowed(path): return
+        if route_mobile(self, 'POST'): return
+        path = urlsplit(self.path).path
         if handle_wake_route(self): return
         if handle_files(self, self.command): return
         try:
