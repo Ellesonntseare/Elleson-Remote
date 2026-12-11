@@ -22,7 +22,10 @@ jobs:
         run: python -m unittest test_file_transfer test_admin_v03 test_v042_public_isolation test_host_reconnect test_media_upload test_preview_concurrency test_v042_switching
       - name: Build Admin
         shell: pwsh
-        run: ./Build-Admin-EXE.ps1
+        run: |
+          python -m venv .build-venv
+          $env:VIRTUAL_ENV = (Resolve-Path .build-venv).Path
+          ./Build-Admin-EXE.ps1
       - name: Package and publish
         shell: pwsh
         env:
