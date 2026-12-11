@@ -1,4 +1,4 @@
-"""On-demand Windows speaker loopback, not microphone. Captures only while opt-in is active.
+"""On-demand Windows microphone capture. Captures only while opt-in is active.
 
 SoundCard and numpy are imported lazily, so the idle agent uses no audio devices.
 """
@@ -28,16 +28,9 @@ def encode_wav(samples):
 
 
 def recorder():
-    """Open a WASAPI speaker-loopback recorder, never a physical microphone."""
+    """Open the default Windows microphone."""
     import soundcard as sc
-    speaker = sc.default_speaker()
-    if speaker is None:
-        raise RuntimeError('No default Windows speaker was found')
-    for key in (speaker.id, speaker.name):
-        try:
-            mic = sc.get_microphone(key, include_loopback=True)
-        except (ValueError, IndexError):
-            continue
-        if getattr(mic, 'isloopback', False):
-            return mic.recorder(samplerate=SAMPLE_RATE, channels=1, blocksize=BLOCK_FRAMES)
-    raise RuntimeError('Speaker loopback device unavailable; microphone capture is forbidden')
+    microphone = sc.default_microphone()
+    if microphone is None or getattr(microphone, 'isloopback', False):
+        raise RuntimeError('No default Windows microphone is available')
+    return microphone.recorder(samplerate=SAMPLE_RATE, blocksize=BLOCK_FRAMES)

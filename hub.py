@@ -23,6 +23,7 @@ import time
 import uuid
 from urllib.parse import urlsplit, parse_qs
 import webbrowser
+from file_bridge import FileBridge, handle_files
 
 ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent))
 DEFAULT_PUBLIC_URL = 'https://elleson.teamtrader.co.za'  # permanent named Cloudflare Tunnel hostname
@@ -61,6 +62,7 @@ class HubState:
         self.instance_id = uuid.uuid4().hex  # Public identifier for this run; never an access token.
         self.deployments = {}  # no user-entered pairing PINs; preconfigured host bundles
         self.sessions = {}   # cookie -> expiry
+        self.files = FileBridge(self)
         self.runtime = {}    # device id -> {seen, image, frame_seq, watched, commands, health}
         self.failed_login = []
         self.chat_file = self.directory / 'chat-history.json'
@@ -246,7 +248,7 @@ class HubState:
             data = self.runtime.setdefault(ident, self.new_runtime())
             data['seen'] = time.monotonic()
             data['health'] = info if isinstance(info, dict) else {}
-            if not data['health'].get('audio_allowed'):
+            if not data['health'].get('audio_allowed') or data['health'].get('audio_source') != 'microphone':
                 data['audio_wanted'] = 0
                 data['audio'] = None
             approved = self.devices.get(ident, {}).get('approved', False)
@@ -262,7 +264,7 @@ class HubState:
             del data['commands'][:60]
             return {'commands': commands, 'watching': data['watched'] > time.monotonic(),
                     'audio_listening': data['audio_wanted'] > time.monotonic() and data['watched'] > time.monotonic()
-                    and bool(data['health'].get('audio_allowed')), 'approved': True,
+                    and bool(data['health'].get('audio_allowed')), 'audio_source': 'microphone', 'approved': True,
                     'broadcast': bool(self.broadcast['active'] and ident in self.broadcast['targets']
                                       and bool(data['health'].get('broadcast_allowed'))
                                       and time.monotonic() - self.broadcast['at'] < 15),
@@ -288,6 +290,9 @@ class HubState:
             if not data or now - data['seen'] > 8:
                 return 503, -1, b''
             data['watched'] = now + 5
+            if (data['health'].get('capture_error') not in (None, '', 'Starting capture…')
+                    or data['health'].get('frame_error')):
+                return 502, -1, b''
             seq, image = data['frame_seq'], data['image']
             if thumbnail and (data.get('thumb_building') or data['thumb_seq'] == seq
                               or (data['thumb'] is not None and now - data['thumb_at'] < .5)):
@@ -323,7 +328,8 @@ class HubState:
             now = time.monotonic()
             if (not self.devices.get(ident, {}).get('approved') or
                 data['watched'] <= now or data['audio_wanted'] <= now or
-                not data['health'].get('audio_allowed') or seq <= data['audio_seq']):
+                not data['health'].get('audio_allowed') or data['health'].get('audio_source') != 'microphone'
+                or seq <= data['audio_seq']):
                 return False
             data['audio'], data['audio_seq'], data['audio_at'] = payload, seq, now
             return True
@@ -704,6 +710,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         if not self.route_allowed(path): return
+        if handle_files(self, self.command): return
         if path == '/api/agent/reachability' and self.server.scope == 'public':
             return self.reply(200, {'instance':self.server.state.instance_id},
                               {'Access-Control-Allow-Origin':'*'})
@@ -777,8 +784,8 @@ class Handler(BaseHTTPRequestHandler):
             if not self.server.state.devices[ident].get('approved', False):
                 return self.reply(403, {'error': 'Device awaiting administrator approval'})
             leaf = '/'.join(parts[2:])
-            if leaf in ('', 'index.html', 'app.js', 'style.css'):
-                filename = {'': 'index.html','index.html':'index.html','app.js':'app.js','style.css':'style.css'}[leaf]
+            if leaf in ('', 'index.html', 'app.js', 'style.css', 'files.js', 'files.css'):
+                filename = {'': 'index.html','index.html':'index.html','app.js':'app.js','style.css':'style.css','files.js':'files.js','files.css':'files.css'}[leaf]
                 mime = {'html':'text/html; charset=utf-8','js':'text/javascript; charset=utf-8','css':'text/css; charset=utf-8'}[filename.rsplit('.',1)[1]]
                 return self.respond(200, (ROOT/'web'/filename).read_bytes(), mime)
             if leaf in ('frame','thumb'):
@@ -790,7 +797,12 @@ class Handler(BaseHTTPRequestHandler):
                 if code == 403:
                     return self.reply(code, {'error':'Approval required'})
                 if code == 503:
-                    return self.reply(code, {'error':'Host preview unavailable'})
+                    return self.reply(code, {'error':'Host is offline or its screen is unavailable. Reconnecting…'})
+                if code == 502:
+                    with self.server.state.lock:
+                        health = self.server.state.runtime.get(ident, {}).get('health', {})
+                        message = health.get('capture_error') or health.get('frame_error')
+                    return self.reply(code, {'error':'Screen unavailable: '+str(message or 'Capture failed')[:300]})
                 return self.respond(code, image, 'image/jpeg', {'X-Frame-Seq':seq})
             with self.server.state.lock:
                 data = self.server.state.runtime.get(ident)
@@ -806,11 +818,16 @@ class Handler(BaseHTTPRequestHandler):
                 if leaf == 'audio':
                     if data['watched'] <= time.monotonic():
                         return self.reply(409, {'error':'Open the screen before listening to audio'})
+                    query = parse_qs(urlsplit(self.path).query)
+                    if query.get('source') != ['microphone'] or data['health'].get('audio_source') != 'microphone':
+                        return self.reply(409, {'error':'Update the host and viewer to use microphone audio'})
                     if not data['health'].get('audio_allowed'):
-                        return self.reply(409, {'error':'System audio is disabled on the host tray'})
+                        return self.reply(409, {'error':'Microphone sharing is disabled on the host tray'})
                     data['audio_wanted'] = time.monotonic()+3
+                    if data['health'].get('audio_error'):
+                        return self.reply(502, {'error':str(data['health']['audio_error'])[:300]})
                     seq = data['audio_seq']
-                    try: after = int(parse_qs(urlsplit(self.path).query).get('after', ['-1'])[0])
+                    try: after = int(query.get('after', ['-1'])[0])
                     except (ValueError, TypeError): after = -1
                     if not data['audio'] or time.monotonic()-data['audio_at']>3 or seq <= after:
                         return self.respond(204, b'', headers={'X-Audio-Seq':seq})
@@ -822,6 +839,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlsplit(self.path).path
         if not self.route_allowed(path): return
+        if handle_files(self, self.command): return
         try:
             if path == '/api/agent/enroll':
                 item = self.json_body(4096)
@@ -923,7 +941,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = BytesIO()
                 with zipfile.ZipFile(data, 'w', zipfile.ZIP_DEFLATED) as bundle:
                     for fname in ('host_gui.py','host_chat.py','host_autostart.py','agent.py','host.py','control_windows.py','ink.py',
-                                  'overlay_windows.py','clipboard_windows.py', 'audio_loopback.py',
+                                  'overlay_windows.py','clipboard_windows.py', 'audio_loopback.py','file_worker.py','file_access.py',
                                   'lan_discovery.py', 'broadcast_display.py', 'announcement_display.py', 'voice_player.py','requirements.txt',
                                   'Start-Elleson-Host.bat','Start-Elleson-Host.ps1',
                                   'Build-Host-EXE.ps1','Build-Host-EXE.bat','Build-Host-Installer.ps1','Build-Host-Installer.bat','Elleson-Host.iss','HOST-SETUP-INSTRUCTIONS.txt'):

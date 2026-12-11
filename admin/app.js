@@ -9,7 +9,7 @@ function setActiveHost(id){
  deviceRows.get(activeId)?.button.classList.remove('selected');
  activeId=id;
  deviceRows.get(id)?.button.classList.add('selected');
- resetPreview('Waiting for live screen','The selected host has not sent an image yet');
+ resetPreview('Waiting for live screen');
 }
 function connectionStatus(id,state,message){
  const label=$(id);
@@ -82,12 +82,11 @@ function createDeviceRow(id){
  const owner=document.createElement('span');
  owner.className='device-owner';
  const title=document.createElement('strong');
- const hint=document.createElement('small');
  const badge=document.createElement('span');
- owner.append(title,hint);
+ owner.append(title);
  button.append(icon,owner,badge);
  button.addEventListener('click',()=>selectDevice(id));
- return {button,title,hint,badge};
+ return {button,title,badge};
 }
 function renderDevices(){
  const list=$('devices');
@@ -98,7 +97,7 @@ function renderDevices(){
    if(!visibleIds.has(id)){row.button.remove();deviceRows.delete(id);}
  }
  if(!rows.length){
-   const message=devices.length?'No matching computers.':'No computers registered. Use Host Setup below to enroll authorized devices.';
+   const message=devices.length?'No matching computers.':'No computers registered.';
    if(emptyList.textContent!==message)emptyList.textContent=message;
    if(!emptyList.parentNode)list.append(emptyList);
    return;
@@ -116,7 +115,6 @@ function renderDevices(){
    if(row.badge.textContent!==status){
      row.badge.textContent=status;
      row.badge.className='status-pill '+(d.approved?(d.online?'online':''):'pending');
-     row.hint.textContent=d.approved?(d.online?'Connected through secure hub':'Not currently connected'):'Needs your approval';
    }
    row.button.classList.toggle('selected',activeId===d.id);
    if(row.button!==next)list.insertBefore(row.button,next);
@@ -132,13 +130,13 @@ function renderSelected(){
  $('previousHost').disabled=$('nextHost').disabled=!canCycle;
  $('removeSelected').disabled=!d;
  $('openChat').textContent=d?.approved?'✉ Chat with '+d.name:'✉ Group chat';
- if(!d){$('selectedName').textContent='Select a host';$('selectedSubtitle').textContent='Choose a connected computer from the list';$('selectedBadge').textContent='No selection';$('selectedBadge').className='status-pill';$('detailConnection').textContent='—';$('detailHeartbeat').textContent='—';$('detailCapture').textContent='—';$('detailSharing').textContent='—';$('connectSelected').disabled=true;visible('approvalRow',false);$('diagnosticsText').replaceChildren();resetPreview('No computer selected','Choose a computer to see its live preview');return;}
- $('selectedName').textContent=d.name;$('selectedSubtitle').textContent='Registered host · '+(d.approved?'Approved':'Awaiting approval');$('selectedBadge').textContent=statusFor(d);$('selectedBadge').className='status-pill '+(d.approved?(d.online?'online':''):'pending');
+ if(!d){$('selectedName').textContent='Select a host';$('selectedBadge').textContent='No selection';$('selectedBadge').className='status-pill';$('detailConnection').textContent='—';$('detailHeartbeat').textContent='—';$('detailCapture').textContent='—';$('detailSharing').textContent='—';$('connectSelected').disabled=true;visible('approvalRow',false);$('diagnosticsText').replaceChildren();resetPreview('No computer selected');return;}
+ $('selectedName').textContent=d.name;$('selectedBadge').textContent=statusFor(d);$('selectedBadge').className='status-pill '+(d.approved?(d.online?'online':''):'pending');
  $('connectSelected').disabled=!(d.online&&d.approved);visible('approvalRow',!d.approved);$('detailConnection').textContent=d.online?'Secure hub':'Not connected';$('detailHeartbeat').textContent=d.last_seen_seconds==null?'Not available':d.last_seen_seconds+'s ago';$('detailCapture').textContent=d.health?.capture_error?'Check diagnostics':d.health?.screen?'Available':'Not available';$('detailSharing').textContent=(d.health?.audio_allowed?'Audio on':'Audio off')+' / '+(d.health?.clipboard_allowed?'Clipboard on':'Clipboard off');
  const extra=['Owner: '+d.name,'Machine: '+(d.machine||'Unknown'),'Device ID: '+d.id,'LAN peers: '+(d.lan_peers?.length||0),'Stream FPS: '+(d.health?.capture_fps??'Unknown'),'Capture error: '+(d.health?.capture_error||'None reported'),'Agent error: '+(d.health?.agent_error||'None reported')];$('diagnosticsText').replaceChildren(...extra.map(s=>{let x=document.createElement('div');x.textContent=s;return x;}));
- if(!d.online||!d.approved)resetPreview(d.approved?'Computer is offline':'Waiting for approval',d.approved?'The host will reappear when connected':'Approve this host to view its desktop');
+ if(!d.online||!d.approved)resetPreview(d.approved?'Computer is offline':'Waiting for approval');
 }
-function resetPreview(title,sub){++previewRequest;previewPending=false;$('previewImage').hidden=true;$('previewImage').removeAttribute('src');visible('previewEmpty',true);$('previewTitle').textContent=title;$('previewSubtitle').textContent=sub;$('previewStatus').textContent=title;}
+function resetPreview(title){++previewRequest;previewPending=false;$('previewImage').hidden=true;$('previewImage').removeAttribute('src');visible('previewEmpty',true);$('previewTitle').textContent=title;$('previewStatus').textContent=title;}
 async function loadPreview(){
  const d=devices.find(x=>x.id===activeId);if(previewPending||!d||!d.online||!d.approved||$('dashboard').hidden||document.hidden)return;
  const id=d.id, request=++previewRequest;
@@ -151,7 +149,7 @@ async function loadPreview(){
    $('previewStatus').textContent='Live screen received';
  };
  img.onerror=()=>{
-   if(activeId===id&&request===previewRequest)resetPreview('Preview unavailable','Waiting for a new frame from this computer');
+   if(activeId===id&&request===previewRequest)resetPreview('Preview unavailable');
  };
  img.src='/view/'+encodeURIComponent(id)+'/thumb?ts='+Date.now();
 }
@@ -166,7 +164,7 @@ $('openChat').onclick=()=>{
 $('openBroadcast').onclick=()=>location.assign('/broadcast/');
 $('approveSelected').onclick=async()=>{if(!activeId)return;try{await post('/api/devices/'+encodeURIComponent(activeId)+'/approve',{});await update();}catch(e){alert(e.message);}};
 $('removeSelected').onclick=async()=>{const d=devices.find(x=>x.id===activeId);if(!d||!confirm('Remove '+d.name+'? This revokes its access and requires new enrollment.'))return;try{await api('/api/devices/'+encodeURIComponent(d.id),{method:'DELETE'});activeId=null;await update();}catch(e){alert(e.message);}};
-$('downloadHost').onclick=async()=>{try{const r=await fetch('/api/host-package',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'same-origin'});if(!r.ok){const e=await r.json();throw Error(e.error||'Cannot create host package');}const blob=await r.blob();const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='Elleson-Host-Setup.zip';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);$('hostMessage').textContent='Private setup package generated. Build the Windows installer and approve each new PC.';}catch(e){$('hostMessage').textContent=e.message;}};
+$('downloadHost').onclick=async()=>{try{const r=await fetch('/api/host-package',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'same-origin'});if(!r.ok){const e=await r.json();throw Error(e.error||'Cannot create host package');}const blob=await r.blob();const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='Elleson-Host-Setup.zip';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);$('hostMessage').textContent='Host setup downloaded.';}catch(e){$('hostMessage').textContent=e.message;}};
 $('disablePackages').onclick=async()=>{if(!confirm('Disable all unused host setup packages?'))return;try{await post('/api/deployments/disable',{});$('hostMessage').textContent='Unused enrollment packages have been revoked.';}catch(e){$('hostMessage').textContent=e.message;}};
 $('urlForm').onsubmit=async e=>{e.preventDefault();try{await post('/api/config',{public_url:$('publicUrl').value});location.reload();}catch(e){$('urlMessage').textContent=e.message;}};
 async function update(){if(updating||$('dashboard').hidden)return;updating=true;try{const r=await api('/api/devices');devices=r.devices||[];$('total').textContent=devices.length;$('online').textContent=devices.filter(x=>x.online&&x.approved).length;$('viewing').textContent=devices.filter(x=>x.viewing).length;$('pending').textContent=devices.filter(x=>!x.approved).length;
@@ -176,7 +174,7 @@ async function update(){if(updating||$('dashboard').hidden)return;updating=true;
   setActiveHost(devices.find(x=>x.id===remembered)?.id||devices.find(x=>x.online&&x.approved)?.id||devices[0]?.id||null);
  }
  $('lastUpdate').textContent='Updated '+new Date().toLocaleTimeString();connectionStatus('hubStatus','online','Local hub · Connected');checkPublicRoute(r.public_url,r.instance);renderDevices();renderSelected();
- }catch(e){cancelRoute();connectionStatus('hubStatus','offline','Local hub · Unavailable');connectionStatus('routeStatus','checking','Public route · Unknown');connectionStatus('hostStatus','checking','Selected PC · Unknown');resetPreview('Hub unavailable','Reconnect to see a current preview');$('lastUpdate').textContent=e.message;}finally{updating=false;}}
+ }catch(e){cancelRoute();connectionStatus('hubStatus','offline','Local hub · Unavailable');connectionStatus('routeStatus','checking','Public route · Unknown');connectionStatus('hostStatus','checking','Selected PC · Unknown');resetPreview('Hub unavailable');$('lastUpdate').textContent=e.message;}finally{updating=false;}}
 let listTimer,previewTimer;
 function scheduleRefresh(){
  clearInterval(listTimer);

@@ -158,7 +158,7 @@ class TrayHost:
         self.icon = None
         self.status = ''
         self.clipboard_pref = True
-        self.audio_pref = True
+        self.audio_pref = False
         self.broadcast_pref = True
         self.message_pref = True
         self.voice_pref = True
@@ -310,7 +310,7 @@ class TrayHost:
                                             enabled=lambda _item:bool(getattr(sys, 'frozen', False))),
                                    MenuItem('Allow text clipboard transfers', self.enable_clipboard,
                                             checked=lambda _item:self.clipboard_pref),
-                                   MenuItem('Allow system audio sharing', self.enable_audio,
+                                   MenuItem('Allow microphone sharing', self.enable_audio,
                                             checked=lambda _item:self.audio_pref),
                                    MenuItem('Allow screen broadcasts from Elleson', self.enable_broadcast,
                                             checked=lambda _item:self.broadcast_pref),

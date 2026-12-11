@@ -1,0 +1,21 @@
+#openFiles { margin-bottom: 12px; }
+#fileDialog { width: min(960px, 92vw); max-height: 88vh; overflow: auto; background: #101e28; color: #e9efec; border: 1px solid #385369; border-radius: 12px; padding: 20px; }
+#fileDialog::backdrop { background: #0009; }
+#fileDialog header { height: auto; padding: 0 0 12px; gap: 16px; }
+#fileDialog h2 { margin: 0; font-size: 22px; }
+.file-navigation { display: flex; gap: 8px; flex-wrap: wrap; margin: 15px 0; }
+.file-navigation form { display: flex; gap: 8px; flex: 1; margin: 0; max-width: none; }
+.file-navigation input { min-width: 100px; flex: 1; padding: 8px; background: #08141e; color: #fff; border: 1px solid #385369; border-radius: 6px; }
+#fileDialog [data-drop] { border: 2px dashed #42685e; padding: 24px; border-radius: 8px; text-align: center; cursor: pointer; }
+#fileDialog [data-drop].dragging { background: #194136; border-color: #61dfb3; }
+#fileDialog [data-status] { min-height: 20px; margin: 10px 0; }
+.file-entries { max-height: 34vh; overflow-y: auto; }
+.file-entry { display: flex; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid #ffffff14; }
+.file-name { flex: 1; text-align: left; overflow-wrap: anywhere; min-width: 0; }
+.file-entry span { color: #a1b0aa; font-size: 12px; min-width: 75px; }
+.file-transfers { display: grid; gap: 12px; margin-top: 16px; }
+.file-transfer { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; background: #08141e; padding: 12px; border-radius: 8px; }
+.file-transfer strong, .file-transfer progress { grid-column: 1 / -1; width: 100%; overflow-wrap: anywhere; }
+.file-transfer progress { height: 16px; accent-color: #61dfb3; }
+.file-transfer span { align-self: center; font-size: 13px; overflow-wrap: anywhere; }
+@media(max-width: 650px) { .file-navigation form { flex-basis: 100%; } .file-entry { gap: 6px; } .file-entry button { padding: 8px; font-size: 12px; } }

@@ -21,6 +21,7 @@ from control_windows import apply_input, validate_input
 from clipboard_windows import read_text, write_text
 from audio_loopback import recorder, encode_wav, BLOCK_FRAMES
 from lan_discovery import LanDiscovery
+from file_worker import run_files
 
 DATA = Path(os.environ.get('ELLESON_AGENT_DATA', str(Path(os.environ.get('APPDATA') or Path.home()/'.config')/'EllesonRemote'/'host-agent.json')))
 
@@ -134,6 +135,10 @@ class Agent:
         self.stop=threading.Event()
         self.thread=None
         self.capture_thread=None
+        self.file_thread=None
+        self.media_threads=[]
+        self.last_poll_at=0
+        self.frame_error=None
         self.last_uploaded=-1
         self.last_upload_at=0
         self.last_logged_state=None
@@ -188,6 +193,12 @@ class Agent:
         self.capture_thread.start()
         self.thread=threading.Thread(target=self.run_network,daemon=True)
         self.thread.start()
+        for audio in (False, True):
+            worker = threading.Thread(target=self.run_media, args=(audio,), daemon=True)
+            self.media_threads.append(worker)
+            worker.start()
+        self.file_thread = threading.Thread(target=run_files, args=(self, OPENER), daemon=True)
+        self.file_thread.start()
         if sys.platform=='win32' and not self.demo:
             self.audio_thread=threading.Thread(target=self.capture_audio,daemon=True)
             self.audio_thread.start()
@@ -362,28 +373,72 @@ class Agent:
         except (HTTPError, URLError, TimeoutError, OSError, ValueError) as exc:
             self.last_error='Broadcast download: '+type(exc).__name__
 
+    def run_media(self, audio=False):
+        """Upload the latest sample independently of the connection heartbeat."""
+        cfg = self.config
+        while not self.stop.wait(.03):
+            if not self.approved or not self.watching or time.monotonic()-self.last_poll_at > 8:
+                continue
+            if audio:
+                if not self.audio_listening or not self.audio_allowed:
+                    continue
+                with self.audio_lock:
+                    seq, payload = self.audio_seq, self.audio_chunk
+                previous = self.last_audio_upload
+            else:
+                self.capture.last_request = time.monotonic()
+                with self.capture.lock:
+                    seq, payload = self.capture.seq, self.capture.frame
+                previous = self.last_uploaded
+            if payload is None or seq <= previous:
+                continue
+            try:
+                request(cfg['url'], '/api/agent/audio' if audio else '/api/agent/frame',
+                        payload, cfg['secret'], cfg['id'], binary=True, seq=seq,
+                        content_type='audio/wav' if audio else 'image/jpeg')
+                if audio:
+                    self.last_audio_upload = seq
+                else:
+                    self.last_uploaded = seq
+                    self.last_upload_at = time.monotonic()
+                    self.frame_error = None
+            except (HTTPError, HTTPException, URLError, OSError, TimeoutError, RuntimeError, ValueError) as exc:
+                if isinstance(exc, HTTPError):
+                    exc.close()
+                    if exc.code == 401:
+                        self.stop.set()
+                if audio:
+                    self.audio_error = 'Microphone upload: '+type(exc).__name__
+                else:
+                    self.frame_error = 'Screen upload: '+type(exc).__name__
+                self.stop.wait(.5)
+
     def run_network(self):
         cfg=self.config
         while not self.stop.is_set():
             try:
-                info={'ink_ready':self.ready,'ink_message':self.ink_message,
+                info={'file_transfer': 1, 'ink_ready':self.ready,'ink_message':self.ink_message,
                       'control':sys.platform=='win32' and not self.demo,
                       'demo':self.demo, 'capture_error':self.capture.error,
+                      'frame_error':self.frame_error,
                       'screen':self.capture.bounds,'name':cfg['name'],
                       'frame_seq':self.capture.seq,'frame_bytes':self.capture.frame_size,
                       'capture_fps':round(self.capture.actual_fps, 1),
                       'max_fps':self.capture.max_fps,
                       'agent_error':self.last_error, 'clipboard_allowed':self.clipboard_allowed,
-                      'audio_allowed':self.audio_allowed, 'audio_error':self.audio_error,
+                      'audio_allowed':self.audio_allowed, 'audio_source':'microphone',
+                      'audio_error':self.audio_error,
                       'broadcast_allowed': self.broadcast_allowed,
                       'message_allowed': self.message_allowed,
                       'voice_allowed': self.voice_allowed,
                       'annotation_allowed': self.annotation_allowed,
                       'lan_peers': self.lan.peers() if self.lan else []}
                 reply=request(cfg['url'],'/api/agent/poll',{'health':info},cfg['secret'],cfg['id'])
+                self.last_poll_at = time.monotonic()
                 self.approved = bool(reply.get('approved', False))
                 self.watching = self.approved and bool(reply.get('watching', False))
-                self.audio_listening = self.watching and bool(reply.get('audio_listening',False))
+                self.audio_listening = (self.watching and reply.get('audio_source') == 'microphone'
+                                        and bool(reply.get('audio_listening', False)))
                 self.chat_refresh()
                 self.broadcast_refresh(reply.get('broadcast', False))
                 self.voice_refresh(reply.get('voice_broadcast',False))
@@ -395,24 +450,6 @@ class Agent:
                 self.last_error=None
                 for cmd in reply.get('commands',[]):
                     if isinstance(cmd,dict):self.handle(cmd)
-                if reply.get('watching'):
-                    self.capture.last_request=time.monotonic()
-                    with self.capture.lock:
-                        seq,frame=self.capture.seq,self.capture.frame
-                    if frame is not None and seq>self.last_uploaded and time.monotonic()-self.last_upload_at>.12:
-                        request(cfg['url'],'/api/agent/frame',frame,cfg['secret'],cfg['id'],binary=True,seq=seq)
-                        self.last_uploaded=seq
-                        self.last_upload_at=time.monotonic()
-                if self.audio_listening and self.audio_allowed:
-                    with self.audio_lock:
-                        audio_seq, audio = self.audio_seq, self.audio_chunk
-                    if audio is not None and audio_seq > self.last_audio_upload:
-                        try:
-                            request(cfg['url'],'/api/agent/audio',audio,cfg['secret'],cfg['id'],
-                                    binary=True,seq=audio_seq,content_type='audio/wav')
-                            self.last_audio_upload=audio_seq
-                        except (HTTPError, URLError, OSError, TimeoutError) as exc:
-                            self.audio_error='Audio upload: '+type(exc).__name__
                 self.stop.wait(.12 if reply.get('watching') else .7)
             except HTTPError as exc:
                 exc.close()
@@ -453,6 +490,8 @@ class Agent:
         if self.thread:self.thread.join(timeout=2)
         if self.capture_thread:self.capture_thread.join(timeout=2)
         if self.audio_thread:self.audio_thread.join(timeout=2)
+        if self.file_thread:self.file_thread.join(timeout=9)
+        for worker in self.media_threads:worker.join(timeout=9)
 
 
 def main():

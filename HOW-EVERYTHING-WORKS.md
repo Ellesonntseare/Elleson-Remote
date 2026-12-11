@@ -110,7 +110,7 @@ Open **Universal Broadcast** in the Admin app. Select individual approved, onlin
 - **Screen:** broadcast a selected admin screen/window; receiving users see a normal presentation window they can close. Pause/resume/stop and fullscreen preview are available.
 - **Drawing:** send temporary fading strokes visible on the hosts' screen overlays when allowed.
 - **Clipboard:** copy one text value to selected hosts' clipboards; it does not continuously read their clipboards.
-- **Voice announcement:** distribute a short authorized audio announcement. Separate from the per-PC system-speaker monitoring feature.
+- **Voice announcement:** distribute a short authorized audio announcement. Separate from the per-PC microphone listening feature.
 
 The tray host starts with its **Allow ...** settings enabled. Host users can turn each feature off in the tray menu. The tray shows when Elleson is viewing the PC and provides **Stop sharing and exit**. A queued command is not evidence that a user has seen it.
 
@@ -118,7 +118,7 @@ The tray host starts with its **Allow ...** settings enabled. Host users can tur
 
 - Open an approved online host using **Open remote desktop**. The viewer has a screen stream, click/keyboard controls, and fading ink visible on the host.
 - Mouse/keyboard control is explicitly enabled from the viewer; clicking a thumbnail alone does not automatically grant control.
-- System-speaker loopback and clipboard read/write are optional host-side permissions. Audio is **system output**, not microphone capture.
+- Microphone sharing and clipboard read/write are optional host-side permissions. Enable **Allow microphone sharing** in the host tray to let Elleson Admin listen to the default microphone. Microphone sharing starts off each time the host app launches.
 - Audio/clipboard transfer are on-demand, not perpetual background capture.
 - Windows may restrict input injection into elevated applications, the secure desktop/UAC prompts, or other desktops. Test realistically before using it for support work.
 

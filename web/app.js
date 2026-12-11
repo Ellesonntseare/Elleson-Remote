@@ -58,8 +58,47 @@ function render(now){
   if(nextFade<=0)requestInkPaint();
   else if(Number.isFinite(nextFade))fadeTimer=setTimeout(requestInkPaint,nextFade);
 }
-async function fetchFrames(run){while(connected&&run===generation){const start=performance.now();let delay=85;try{controller=new AbortController();const timeout=setTimeout(()=>controller?.abort(),7000);let response;try{response=await fetch('frame?after='+lastFrameSeq,{cache:'no-store',signal:controller.signal});}finally{clearTimeout(timeout);}if(run!==generation)return;if(response.status===401){disconnect('Host rejected the connection. Refresh this page to retry.');return;}if(response.status===204){await new Promise(resolve=>setTimeout(resolve,150));continue;}if(!response.ok){const info=await response.json();throw new Error(info.error||'Host unavailable');}const nextSeq=Number(response.headers.get('X-Frame-Seq'));if(Number.isFinite(nextSeq))lastFrameSeq=nextSeq;const blob=await response.blob();if(run!==generation)return;const next=URL.createObjectURL(blob);await new Promise((resolve,reject)=>{const image=new Image();image.onload=resolve;image.onerror=reject;image.src=next;});if(run!==generation){URL.revokeObjectURL(next);return;}$('screen').src=next;if(imageURL)URL.revokeObjectURL(imageURL);imageURL=next;$('waiting').hidden=true;status('Connected · Live');}catch(e){if(run!==generation)return;status('Reconnecting…');$('waiting').hidden=false;$('waiting').textContent=e.message==='Failed to fetch'?'Host disconnected. Reconnecting…':e.message;delay=1200;}await new Promise(resolve=>setTimeout(resolve,Math.max(0,delay-(performance.now()-start))));}}
-function disconnect(message='Disconnected. Refresh this page to connect again.'){stopAudio();connected=false;generation++;controller?.abort();finish();strokes=[];requestInkPaint();ctrl=false;drawing=false;controlling=false;mode();$('inkstate').textContent='Host ink disconnected';$('screen').removeAttribute('src');if(imageURL)URL.revokeObjectURL(imageURL);imageURL=null;lastFrameSeq=-1;$('waiting').textContent=message;$('waiting').hidden=false;status('Disconnected');}
+async function fetchFrames(run){
+  while(connected&&run===generation){
+    const start=performance.now();
+    let delay=33, next=null;
+    const current=new AbortController();
+    controller=current;
+    const timeout=setTimeout(()=>current.abort(),7000);
+    try{
+      const response=await fetch('frame?after='+lastFrameSeq,{cache:'no-store',signal:current.signal});
+      if(run!==generation)return;
+      if(response.status===401||response.status===403){disconnect('Connection denied. Check host approval, then press Reconnect.');return;}
+      if(response.status!==204){
+        if(!response.ok){const info=await response.json();throw new Error(info.error||'Screen request failed ('+response.status+')');}
+        const seq=Number(response.headers.get('X-Frame-Seq'));
+        const blob=await response.blob();
+        if(run!==generation)return;
+        next=URL.createObjectURL(blob);
+        await new Promise((resolve,reject)=>{const image=new Image();image.onload=resolve;image.onerror=()=>reject(new Error('Could not decode the host screen'));image.src=next;});
+        if(run!==generation)return;
+        $('screen').src=next;
+        if(imageURL)URL.revokeObjectURL(imageURL);
+        imageURL=next;next=null;
+        if(Number.isFinite(seq))lastFrameSeq=seq;
+        $('waiting').hidden=true;
+        status('Connected · Live');
+      }
+    }catch(e){
+      if(run!==generation)return;
+      status('Reconnecting…');
+      $('waiting').hidden=false;
+      $('waiting').textContent=e.name==='AbortError'?'Screen request timed out. Reconnecting…':e.message==='Failed to fetch'?'Connection lost. Reconnecting…':e.message;
+      delay=1200;
+    }finally{
+      clearTimeout(timeout);
+      if(next)URL.revokeObjectURL(next);
+      if(controller===current)controller=null;
+    }
+    await new Promise(resolve=>setTimeout(resolve,Math.max(0,delay-(performance.now()-start))));
+  }
+}
+function disconnect(message='Disconnected. Press Reconnect to connect again.'){stopAudio();connected=false;generation++;controller?.abort();finish();strokes=[];requestInkPaint();ctrl=false;drawing=false;controlling=false;mode();$('inkstate').textContent='Host ink disconnected';$('screen').removeAttribute('src');if(imageURL)URL.revokeObjectURL(imageURL);imageURL=null;lastFrameSeq=-1;$('waiting').textContent=message;$('waiting').hidden=false;status('Disconnected');}
 async function connect(){
   connected=true;
   $('waiting').textContent='Waiting for the host screen…';
@@ -68,11 +107,17 @@ async function connect(){
 }
 $('leave').onclick=async()=>{
   const packet=inkPacket(true);
-  disconnect('Disconnected. Refresh this page to connect again.');
+  disconnect('Disconnected. Press Reconnect to connect again.');
   try{await fetch('ink',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(packet),signal:AbortSignal.timeout(3000)});}catch{}
 };
 // Start only after all drawing state, including the viewer ID, is initialized.
 window.addEventListener('DOMContentLoaded',connect,{once:true});
+$('reconnect').onclick = () => {
+  $('reconnect').disabled = true;
+  status('Reconnecting…');
+  stopAudio();
+  location.reload();
+};
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if($('viewer').requestFullscreen)await $('viewer').requestFullscreen();else $('hint').textContent='Rotate your phone sideways for a larger screen.';}catch{$('hint').textContent='Full screen is unavailable. Rotate your phone sideways.';}};
 
 // Synchronize normalized strokes to the host. One request at a time prevents
@@ -189,14 +234,14 @@ $('sendclip').onclick=()=>clipboardTransfer('set');
 $('getclip').onclick=()=>clipboardTransfer('get');
 $('copyclip').onclick=async()=>{try{await navigator.clipboard.writeText($('cliptext').value);$('clipstatus').textContent='Copied to local clipboard.';}catch{$('clipstatus').textContent='Clipboard permission blocked. Select the text and copy manually.';}};
 
-// v0.3 — host speaker loopback. Browser playback starts only after pressing Listen.
+// Host microphone audio. Browser playback starts only after pressing Listen.
 let listening=false, audioContext=null, audioGeneration=0, lastAudio=-1, audioClock=0;
-function stopAudio(){listening=false;audioGeneration++;$('listen').textContent='▶ Listen to system audio';$('listen').setAttribute('aria-pressed','false');$('audiostatus').textContent='Not listening';lastAudio=-1;audioClock=0;}
+function stopAudio(){listening=false;audioGeneration++;$('listen').textContent='▶ Listen to host microphone';$('listen').setAttribute('aria-pressed','false');$('audiostatus').textContent='Not listening';lastAudio=-1;audioClock=0;}
 async function audioLoop(gen){
   while(listening&&connected&&gen===audioGeneration){
     try{
       if(document.hidden){await new Promise(r=>setTimeout(r,350));continue;}
-      const response=await fetch('audio?after='+lastAudio,{cache:'no-store',signal:AbortSignal.timeout(6000)});
+      const response=await fetch('audio?source=microphone&after='+lastAudio,{cache:'no-store',signal:AbortSignal.timeout(6000)});
       if(!response.ok&&response.status!==204){const data=await response.json();throw Error(data.error||'Audio unavailable');}
       if(response.status===204){await new Promise(r=>setTimeout(r,125));continue;}
       const seq=Number(response.headers.get('X-Audio-Seq'));if(Number.isFinite(seq))lastAudio=seq;
@@ -206,7 +251,7 @@ async function audioLoop(gen){
       const now=audioContext.currentTime;
       if(audioClock<now||audioClock>now+1)audioClock=now+.10;
       source.start(audioClock);audioClock+=buffer.duration;
-      $('audiostatus').textContent='Playing remote speaker audio';
+      $('audiostatus').textContent='Playing host microphone audio';
     }catch(err){if(listening){$('audiostatus').textContent=err.message;await new Promise(r=>setTimeout(r,1000));}}
   }
 }
@@ -218,7 +263,7 @@ $('listen').onclick=async()=>{
    await audioContext.resume();
    listening=true;const gen=++audioGeneration;
    $('listen').textContent='■ Stop listening';$('listen').setAttribute('aria-pressed','true');
-   $('audiostatus').textContent='Connecting to host system audio…';audioLoop(gen);
+   $('audiostatus').textContent='Connecting to host microphone…';audioLoop(gen);
  }catch(err){$('audiostatus').textContent='Cannot play audio: '+err.message;}
 };
 window.addEventListener('pagehide',()=>{stopAudio();audioContext?.close();});

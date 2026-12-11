@@ -1,4 +1,6 @@
-# Elleson Remote v0.4.2 — Windows Desktop Admin & USB Host Installer
+# Elleson Remote v0.5.0 — Windows Admin
+
+Version 0.5.0 adds remote file browsing and drag-and-drop transfers with progress, Cancel and Retry; microphone input through the existing Listen button; Reconnect; and faster screen polling. Screen/audio uploads run independently of the host heartbeat. Existing approved hosts keep screen access; update the host separately for microphone capture, files, and upload improvements. Microphone sharing remains opt-in on the host. Files with matching names are saved with a numbered suffix.
 
 **Start with [`HOW-EVERYTHING-WORKS.md`](HOW-EVERYTHING-WORKS.md).** It explains every feature, the network architecture, Cloudflare setup, building both apps, putting the permanent Host installer on a USB, first-run screens, Ctrl+M chat, user switching, screen wall, broadcasting, permissions, testing limitations and troubleshooting.
 

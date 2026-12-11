@@ -1,0 +1,36 @@
+name: Build and release Windows Admin
+on:
+  push:
+    branches: [main]
+    paths: [VERSION.txt]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install test dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Test
+        run: python -m unittest test_file_transfer test_admin_v03 test_v042_public_isolation test_host_reconnect test_media_upload test_preview_concurrency test_v042_switching
+      - name: Build Admin
+        shell: pwsh
+        run: ./Build-Admin-EXE.ps1
+      - name: Package and publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = [regex]::Match((Get-Content VERSION.txt -Raw), 'v\d+\.\d+\.\d+').Value
+          if (!$version) { throw 'Missing release version' }
+          $name = "Elleson-Admin-$version-Windows"
+          Rename-Item -LiteralPath dist/Elleson-Admin -NewName $name
+          Compress-Archive -Path "dist/$name" -DestinationPath "$name.zip"
+          (Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower() + "  $name.zip" | Set-Content SHA256SUMS.txt
+          gh release create $version "$name.zip" SHA256SUMS.txt --target $env:GITHUB_SHA --title "Elleson Remote $version" --notes-file RELEASE-NOTES.md
+          if ($LASTEXITCODE -ne 0) { throw 'Release publishing failed' }

@@ -9,7 +9,7 @@ from test_admin_v02 import AdminIntegration
 class V03Integration(AdminIntegration):
     def setUp(self):
         super().setUp()
-        if self._testMethodName not in ('test_multi_pc_ui_and_access','test_clipboard_requires_tray_approval_and_is_one_shot','test_audio_only_when_listened_to_and_enabled','test_clipboard_denied_without_session'):
+        if self._testMethodName not in ('test_multi_pc_ui_and_access','test_clipboard_requires_tray_approval_and_is_one_shot','test_audio_only_when_listened_to_and_enabled','test_old_viewer_and_host_cannot_start_microphone_audio','test_clipboard_denied_without_session'):
             return
         self.login()
         self.query('POST','/api/config',{'public_url':'https://example.org'})
@@ -23,7 +23,7 @@ class V03Integration(AdminIntegration):
             r=self.query('POST','/api/agent/enroll',{'deployment_key':self.key,'name':f'User{index}','machine':f'PC-{index}'})
             host=json.loads(r[2]);self.hosts.append(host)
             self.query('POST',f'/api/devices/{host["id"]}/approve',{})
-            self.query('POST','/api/agent/poll',{'health':{'clipboard_allowed':True,'audio_allowed':True}},
+            self.query('POST','/api/agent/poll',{'health':{'clipboard_allowed':True,'audio_allowed':True,'audio_source':'microphone'}},
                        {'X-Agent-Id':host['id'],'Authorization':'Bearer '+host['secret']})
             self.query('GET',f'/view/{host["id"]}/frame')
 
@@ -49,7 +49,7 @@ class V03Integration(AdminIntegration):
         self.assertEqual(json.loads(self.query('GET',target+'?request='+req)[2])['status'],'waiting')
         self.cookie=''
         hdr={'X-Agent-Id':d['id'],'Authorization':'Bearer '+d['secret']}
-        cmds=json.loads(self.query('POST','/api/agent/poll',{'health':{'clipboard_allowed':True,'audio_allowed':True}},hdr)[2])['commands']
+        cmds=json.loads(self.query('POST','/api/agent/poll',{'health':{'clipboard_allowed':True,'audio_allowed':True,'audio_source':'microphone'}},hdr)[2])['commands']
         self.assertEqual(cmds[0]['packet']['mode'],'get')
         self.assertEqual(cmds[0]['packet']['request_id'],req)
         self.assertEqual(self.query('POST','/api/agent/clipboard',{'request_id':req,'text':'Hello world'},hdr)[0],200)
@@ -61,18 +61,18 @@ class V03Integration(AdminIntegration):
         self.assertEqual(json.loads(self.query('GET',f'/view/{self.hosts[1]["id"]}/clipboard?request={req}')[2])['status'],'expired')
         # Deny when host has toggled clipboard OFF.
         self.cookie=''
-        self.query('POST','/api/agent/poll',{'health':{'clipboard_allowed':False,'audio_allowed':True}},hdr)
+        self.query('POST','/api/agent/poll',{'health':{'clipboard_allowed':False,'audio_allowed':True,'audio_source':'microphone'}},hdr)
         self.login()
         self.assertEqual(self.query('POST',target,{'mode':'get','text':''})[0],400)
         self.assertEqual(self.query('POST',target,{'mode':'set','text':'x'*16385})[0],400)
 
     def test_audio_only_when_listened_to_and_enabled(self):
         host=self.hosts[0]
-        url=f'/view/{host["id"]}/audio'
+        url=f'/view/{host["id"]}/audio?source=microphone'
         self.assertEqual(self.query('GET',url)[0],204)
         hdr={'X-Agent-Id':host['id'],'Authorization':'Bearer '+host['secret']}
         self.cookie=''
-        commands=json.loads(self.query('POST','/api/agent/poll',{'health':{'clipboard_allowed':True,'audio_allowed':True}},hdr)[2])
+        commands=json.loads(self.query('POST','/api/agent/poll',{'health':{'clipboard_allowed':True,'audio_allowed':True,'audio_source':'microphone'}},hdr)[2])
         self.assertTrue(commands['audio_listening'])
         wav=BytesIO()
         with wave.open(wav,'wb') as f:
@@ -80,14 +80,26 @@ class V03Integration(AdminIntegration):
         status,_,_=self.query('POST','/api/agent/audio',wav.getvalue(),{**hdr,'Content-Type':'audio/wav','X-Audio-Seq':'1'})
         self.assertEqual(status,200)
         self.login()
-        status,headers,raw=self.query('GET',url+'?after=0')
+        status,headers,raw=self.query('GET',url+'&after=0')
         self.assertEqual(status,200)
         self.assertEqual(headers['X-Audio-Seq'],'1')
         self.assertTrue(raw.startswith(b'RIFF'))
         self.cookie=''
-        self.query('POST','/api/agent/poll',{'health':{'clipboard_allowed':True,'audio_allowed':False}},hdr)
+        self.query('POST','/api/agent/poll',{'health':{'clipboard_allowed':True,'audio_allowed':False,'audio_source':'microphone'}},hdr)
         self.login()
         self.assertEqual(self.query('GET',url)[0],409)
+
+    def test_old_viewer_and_host_cannot_start_microphone_audio(self):
+        host = self.hosts[0]
+        url = f'/view/{host["id"]}/audio'
+        self.assertEqual(self.query('GET', url)[0], 409)
+        self.cookie = ''
+        headers = {'X-Agent-Id': host['id'], 'Authorization': 'Bearer ' + host['secret']}
+        _, _, body = self.query('POST', '/api/agent/poll', {'health': {'audio_allowed': True}}, headers)
+        self.assertFalse(json.loads(body)['audio_listening'])
+        self.login()
+        self.assertEqual(self.query('GET', url + '?source=microphone')[0], 409)
+
 
     def test_clipboard_denied_without_session(self):
         host=self.hosts[1]

@@ -21,6 +21,6 @@ The Python suites can have inherited duplicate test cases. For quicker feedback,
 3. Confirm question-only name prompt, one-time guide, tray mode, Ctrl+M, Windows sign-in startup, Stop sharing/Exit, uninstall.
 4. Confirm public port 8787 cannot open the local admin UI; confirm port 8788 is not exposed through Cloudflare.
 5. With two real hosts, approve/revoke, switch active person, open screen wall, send group and private chats, broadcast screen/text/drawing/audio, test permissions.
-6. Test same-LAN discovery and hosts on different internet networks; disconnect/reconnect; test system-speaker audio and clipboard on Windows.
+6. Test same-LAN discovery and hosts on different internet networks; disconnect/reconnect; test microphone audio and clipboard on Windows.
 
 Automated tests do **not** prove the Windows native UI or Cloudflare service works end to end.
