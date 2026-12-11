@@ -85,6 +85,13 @@ class V03Integration(AdminIntegration):
         self.assertEqual(headers['X-Audio-Seq'],'1')
         self.assertTrue(raw.startswith(b'RIFF'))
         self.cookie=''
+        self.query('POST','/api/agent/poll',{'health':{'audio_allowed':True,'audio_source':'microphone','audio_error':'RuntimeError: Error 0x80070490'}},hdr)
+        self.login()
+        status,headers,raw=self.query('GET',url)
+        self.assertEqual(status,422)
+        self.assertIn('application/json',headers['Content-Type'])
+        self.assertIn('0x80070490',json.loads(raw)['error'])
+        self.cookie=''
         self.query('POST','/api/agent/poll',{'health':{'clipboard_allowed':True,'audio_allowed':False,'audio_source':'microphone'}},hdr)
         self.login()
         self.assertEqual(self.query('GET',url)[0],409)

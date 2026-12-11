@@ -249,13 +249,32 @@ $('copyclip').onclick=async()=>{try{await navigator.clipboard.writeText($('clipt
 
 // Host microphone audio. Browser playback starts only after pressing Listen.
 let listening=false, audioContext=null, audioGeneration=0, lastAudio=-1, audioClock=0;
+function microphoneError(message){
+  if(/0x80070490|no default Windows microphone/i.test(message||''))return 'No microphone is available on the host PC. Connect or enable a microphone in Windows.';
+  return message||'Host microphone is unavailable';
+}
+async function audioFailure(response){
+  const data=await response.json().catch(()=>null);
+  if(data?.error)return microphoneError(data.error);
+  // A proxy may replace an upstream error with HTML. Read host diagnostics
+  // separately rather than exposing an HTML/JSON parser error to the viewer.
+  try{
+    const healthResponse=await fetch('health',{cache:'no-store',signal:AbortSignal.timeout(3000)});
+    const health=await healthResponse.json().catch(()=>null);
+    if(healthResponse.ok&&health){
+      if(health.audio_error)return microphoneError(health.audio_error);
+      if(health.audio_allowed===false)return 'Microphone sharing is disabled on the host tray';
+    }
+  }catch{}
+  return 'Could not reach host audio (HTTP '+response.status+'). Try Listen again.';
+}
 function stopAudio(){listening=false;audioGeneration++;$('listen').textContent='▶ Listen to host microphone';$('listen').setAttribute('aria-pressed','false');$('audiostatus').textContent='Not listening';lastAudio=-1;audioClock=0;}
 async function audioLoop(gen){
   while(listening&&connected&&gen===audioGeneration){
     try{
       if(document.hidden){await new Promise(r=>setTimeout(r,350));continue;}
       const response=await fetch('audio?source=microphone&after='+lastAudio,{cache:'no-store',signal:AbortSignal.timeout(6000)});
-      if(!response.ok&&response.status!==204){const data=await response.json();throw Error(data.error||'Audio unavailable');}
+      if(!response.ok&&response.status!==204)throw Error(await audioFailure(response));
       if(response.status===204){await new Promise(r=>setTimeout(r,125));continue;}
       const seq=Number(response.headers.get('X-Audio-Seq'));if(Number.isFinite(seq))lastAudio=seq;
       const buffer=await audioContext.decodeAudioData(await response.arrayBuffer());

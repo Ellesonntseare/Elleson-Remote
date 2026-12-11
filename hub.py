@@ -843,7 +843,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(409, {'error':'Microphone sharing is disabled on the host tray'})
                     data['audio_wanted'] = time.monotonic()+3
                     if data['health'].get('audio_error'):
-                        return self.reply(502, {'error':str(data['health']['audio_error'])[:300]})
+                        return self.reply(422, {'error':str(data['health']['audio_error'])[:300]})
                     seq = data['audio_seq']
                     try: after = int(query.get('after', ['-1'])[0])
                     except (ValueError, TypeError): after = -1
