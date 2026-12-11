@@ -25,6 +25,7 @@ from file_worker import run_files
 from wake_on_lan import inventory_worker, handle_wake
 
 DATA = Path(os.environ.get('ELLESON_AGENT_DATA', str(Path(os.environ.get('APPDATA') or Path.home()/'.config')/'EllesonRemote'/'host-agent.json')))
+AGENT_USER_AGENT = 'EllesonRemoteAgent/0.6'
 
 
 def deployment_config_path():
@@ -56,6 +57,9 @@ if sys.platform == 'win32':
 else:
     OPENER = build_opener(NoRedirect())
 
+# Use the application's identity for all requests, including file/chat polling.
+OPENER.addheaders = [('User-Agent', AGENT_USER_AGENT)]
+
 
 def validate_server(url):
     url = url.strip().rstrip('/')
@@ -67,7 +71,7 @@ def validate_server(url):
 
 
 def request(url, path, data, token=None, ident=None, binary=False, seq=None, content_type='image/jpeg'):
-    headers = {'Accept':'application/json','User-Agent':'EllesonRemoteAgent/0.3'}
+    headers = {'Accept':'application/json','User-Agent':AGENT_USER_AGENT}
     if ident and token:
         headers['X-Agent-Id'] = ident
         headers['Authorization'] = 'Bearer ' + token

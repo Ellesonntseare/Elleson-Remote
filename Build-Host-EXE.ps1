@@ -31,6 +31,10 @@ $pyInstaller = @('-m','PyInstaller','--noconfirm','--clean','--onefile','--windo
   '--name','Elleson-Host','--collect-submodules','pystray','--collect-submodules','soundcard',
   '--hidden-import','announcement_display','--hidden-import','broadcast_display','--hidden-import','voice_player','--hidden-import','host_chat',
   '--add-data','agent-deploy.json;.','host_gui.py')
+# Some managed Python runtimes require this additional certificate data in ssl.py.
+$runtimeCert = & $executable @prefix -c "from pathlib import Path; import ssl; p=Path(ssl.__file__).with_name('codex-rejected-cas.pem'); print(str(p) if p.is_file() else '')"
+if ($LASTEXITCODE -ne 0) { throw 'Could not inspect Python TLS runtime data.' }
+if ($runtimeCert) { $pyInstaller = $pyInstaller[0..($pyInstaller.Length-2)] + @('--add-data', "$runtimeCert;.", 'host_gui.py') }
 & $executable @prefix @pyInstaller
 if ($LASTEXITCODE -ne 0) { throw 'EXE build failed. No distributable host file was created.' }
 
