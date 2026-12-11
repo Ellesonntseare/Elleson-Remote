@@ -24,6 +24,7 @@ import uuid
 from urllib.parse import urlsplit, parse_qs
 import webbrowser
 from file_bridge import FileBridge, handle_files
+from wake_bridge import WakeBridge, handle_wake_route
 
 ROOT = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent))
 DEFAULT_PUBLIC_URL = 'https://elleson.teamtrader.co.za'  # permanent named Cloudflare Tunnel hostname
@@ -63,6 +64,7 @@ class HubState:
         self.deployments = {}  # no user-entered pairing PINs; preconfigured host bundles
         self.sessions = {}   # cookie -> expiry
         self.files = FileBridge(self)
+        self.wake = WakeBridge(self)
         self.runtime = {}    # device id -> {seen, image, frame_seq, watched, commands, health}
         self.failed_login = []
         self.chat_file = self.directory / 'chat-history.json'
@@ -260,6 +262,7 @@ class HubState:
                 data['clipboard_pending'] = None
                 data['clipboard_result'] = None
                 return {'commands': [], 'watching': False, 'audio_listening': False, 'approved': False, 'broadcast': False}
+            self.wake.update(ident, data['health'])
             commands = data['commands'][:60]
             del data['commands'][:60]
             return {'commands': commands, 'watching': data['watched'] > time.monotonic(),
@@ -543,6 +546,7 @@ class HubState:
                      'last_seen_seconds': round(now-self.runtime[ident]['seen'], 1) if ident in self.runtime and self.runtime[ident]['seen'] else None,
                      'viewing': bool(ident in self.runtime and self.runtime[ident]['watched'] > now),
                      'health': self.runtime.get(ident, {}).get('health', {}),
+                     'wake': self.wake.status(ident),
                      'lan_peers': [peer for peer in self.runtime.get(ident, {}).get('health', {}).get('lan_peers', [])
                                    if isinstance(peer, str) and peer != ident and peer in self.devices
                                    and self.devices[peer].get('approved') and peer in self.runtime
@@ -839,6 +843,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlsplit(self.path).path
         if not self.route_allowed(path): return
+        if handle_wake_route(self): return
         if handle_files(self, self.command): return
         try:
             if path == '/api/agent/enroll':
@@ -941,7 +946,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = BytesIO()
                 with zipfile.ZipFile(data, 'w', zipfile.ZIP_DEFLATED) as bundle:
                     for fname in ('host_gui.py','host_chat.py','host_autostart.py','agent.py','host.py','control_windows.py','ink.py',
-                                  'overlay_windows.py','clipboard_windows.py', 'audio_loopback.py','file_worker.py','file_access.py',
+                                  'overlay_windows.py','clipboard_windows.py', 'audio_loopback.py','file_worker.py','file_access.py','wake_on_lan.py',
                                   'lan_discovery.py', 'broadcast_display.py', 'announcement_display.py', 'voice_player.py','requirements.txt',
                                   'Start-Elleson-Host.bat','Start-Elleson-Host.ps1',
                                   'Build-Host-EXE.ps1','Build-Host-EXE.bat','Build-Host-Installer.ps1','Build-Host-Installer.bat','Elleson-Host.iss','HOST-SETUP-INSTRUCTIONS.txt'):

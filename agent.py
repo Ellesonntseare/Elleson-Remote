@@ -22,6 +22,7 @@ from clipboard_windows import read_text, write_text
 from audio_loopback import recorder, encode_wav, BLOCK_FRAMES
 from lan_discovery import LanDiscovery
 from file_worker import run_files
+from wake_on_lan import inventory_worker, handle_wake
 
 DATA = Path(os.environ.get('ELLESON_AGENT_DATA', str(Path(os.environ.get('APPDATA') or Path.home()/'.config')/'EllesonRemote'/'host-agent.json')))
 
@@ -136,6 +137,9 @@ class Agent:
         self.thread=None
         self.capture_thread=None
         self.file_thread=None
+        self.wake_thread=None
+        self.wake_adapters=[]
+        self.wake_error=None
         self.media_threads=[]
         self.last_poll_at=0
         self.frame_error=None
@@ -199,6 +203,9 @@ class Agent:
             worker.start()
         self.file_thread = threading.Thread(target=run_files, args=(self, OPENER), daemon=True)
         self.file_thread.start()
+        if sys.platform == 'win32' and not self.demo:
+            self.wake_thread = threading.Thread(target=inventory_worker, args=(self,), daemon=True)
+            self.wake_thread.start()
         if sys.platform=='win32' and not self.demo:
             self.audio_thread=threading.Thread(target=self.capture_audio,daemon=True)
             self.audio_thread.start()
@@ -270,7 +277,9 @@ class Agent:
         try:
             action=cmd.get('action')
             packet=cmd.get('packet')
-            if action=='control':
+            if action=='wake_on_lan':
+                handle_wake(self, packet, request)
+            elif action=='control':
                 validate_input(packet)
                 if self.demo: return
                 apply_input(packet,self.capture.bounds)
@@ -418,6 +427,8 @@ class Agent:
         while not self.stop.is_set():
             try:
                 info={'file_transfer': 1, 'ink_ready':self.ready,'ink_message':self.ink_message,
+                      'wake_relay':int(sys.platform == 'win32' and not self.demo),
+                      'wake_adapters':self.wake_adapters, 'wake_error':self.wake_error,
                       'control':sys.platform=='win32' and not self.demo,
                       'demo':self.demo, 'capture_error':self.capture.error,
                       'frame_error':self.frame_error,
@@ -491,6 +502,7 @@ class Agent:
         if self.capture_thread:self.capture_thread.join(timeout=2)
         if self.audio_thread:self.audio_thread.join(timeout=2)
         if self.file_thread:self.file_thread.join(timeout=9)
+        if self.wake_thread:self.wake_thread.join(timeout=13)
         for worker in self.media_threads:worker.join(timeout=9)
 
 

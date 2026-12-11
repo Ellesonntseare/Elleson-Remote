@@ -15,7 +15,7 @@ $argv=@('-m','PyInstaller','--noconfirm','--clean','--onedir','--windowed',
         '--add-data','groups;groups','--add-data','broadcast;broadcast','--add-data','chat;chat')
 # Files needed to generate host setup ZIP from the packaged native app.
 $source=@('host_gui.py','host_chat.py','host_autostart.py','agent.py','host.py','control_windows.py','ink.py',
- 'overlay_windows.py','clipboard_windows.py','audio_loopback.py','file_worker.py','file_access.py','lan_discovery.py',
+ 'overlay_windows.py','clipboard_windows.py','audio_loopback.py','file_worker.py','file_access.py','wake_on_lan.py','lan_discovery.py',
  'broadcast_display.py','announcement_display.py','voice_player.py','requirements.txt',
  'Start-Elleson-Host.bat','Start-Elleson-Host.ps1','Build-Host-EXE.ps1','Build-Host-EXE.bat',
  'Build-Host-Installer.ps1','Build-Host-Installer.bat','Elleson-Host.iss','HOST-SETUP-INSTRUCTIONS.txt')

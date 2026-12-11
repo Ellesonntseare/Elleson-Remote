@@ -13,3 +13,4 @@ registry.json
 chat-history.json
 quick-guide-seen.json
 pending-name.json
+/.build-venv/

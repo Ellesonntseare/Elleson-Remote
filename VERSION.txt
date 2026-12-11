@@ -1,1 +1,1 @@
-Elleson Remote v0.5.0 — file transfers, microphone listening, reconnect and smoother screen streaming
+Elleson Remote v0.5.1 — Wake-on-LAN for enrolled host PCs

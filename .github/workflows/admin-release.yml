@@ -19,7 +19,7 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install -r requirements.txt
       - name: Test
-        run: python -m unittest test_file_transfer test_admin_v03 test_v042_public_isolation test_host_reconnect test_media_upload test_preview_concurrency test_v042_switching
+        run: python -m unittest test_wake_on_lan test_file_transfer test_admin_v03 test_v042_public_isolation test_host_reconnect test_media_upload test_preview_concurrency test_v042_switching
       - name: Build Admin
         shell: pwsh
         run: |

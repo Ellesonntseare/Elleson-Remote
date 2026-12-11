@@ -129,6 +129,8 @@ function renderSelected(){
  const canCycle=online.length>(online.some(x=>x.id===activeId)?1:0);
  $('previousHost').disabled=$('nextHost').disabled=!canCycle;
  $('removeSelected').disabled=!d;
+ $('wakeSelected').disabled=!d?.approved||!!d?.online||!d?.wake?.available;
+ $('wakeStatus').textContent=d?.online?'':d?.wake?.message||'';
  $('openChat').textContent=d?.approved?'✉ Chat with '+d.name:'✉ Group chat';
  if(!d){$('selectedName').textContent='Select a host';$('selectedBadge').textContent='No selection';$('selectedBadge').className='status-pill';$('detailConnection').textContent='—';$('detailHeartbeat').textContent='—';$('detailCapture').textContent='—';$('detailSharing').textContent='—';$('connectSelected').disabled=true;visible('approvalRow',false);$('diagnosticsText').replaceChildren();resetPreview('No computer selected');return;}
  $('selectedName').textContent=d.name;$('selectedBadge').textContent=statusFor(d);$('selectedBadge').className='status-pill '+(d.approved?(d.online?'online':''):'pending');
@@ -162,6 +164,12 @@ $('openChat').onclick=()=>{
  location.assign('/chat/?room='+encodeURIComponent(selected?.id||'all'));
 };
 $('openBroadcast').onclick=()=>location.assign('/broadcast/');
+$('wakeSelected').onclick=async()=>{
+ const id=activeId;if(!id)return;
+ $('wakeSelected').disabled=true;
+ try{const result=await post('/api/devices/'+encodeURIComponent(id)+'/wake',{});if(activeId===id)$('wakeStatus').textContent=result.message;await update();}
+ catch(e){if(activeId===id)$('wakeStatus').textContent=e.message;}
+};
 $('approveSelected').onclick=async()=>{if(!activeId)return;try{await post('/api/devices/'+encodeURIComponent(activeId)+'/approve',{});await update();}catch(e){alert(e.message);}};
 $('removeSelected').onclick=async()=>{const d=devices.find(x=>x.id===activeId);if(!d||!confirm('Remove '+d.name+'? This revokes its access and requires new enrollment.'))return;try{await api('/api/devices/'+encodeURIComponent(d.id),{method:'DELETE'});activeId=null;await update();}catch(e){alert(e.message);}};
 $('downloadHost').onclick=async()=>{try{const r=await fetch('/api/host-package',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'same-origin'});if(!r.ok){const e=await r.json();throw Error(e.error||'Cannot create host package');}const blob=await r.blob();const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='Elleson-Host-Setup.zip';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);$('hostMessage').textContent='Host setup downloaded.';}catch(e){$('hostMessage').textContent=e.message;}};
